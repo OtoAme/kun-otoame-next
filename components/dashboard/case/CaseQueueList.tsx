@@ -397,6 +397,7 @@ export function CaseQueueList({
           totalPages={totalPages}
           total={total}
           unit="条"
+          disabled={loading}
           onPageChange={onPageChange}
           className="text-xs"
         />

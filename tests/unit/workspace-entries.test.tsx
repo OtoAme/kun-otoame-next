@@ -774,4 +774,52 @@ describe('workspace entries', () => {
     expect(container.textContent).not.toContain('草稿条目')
     expect(container.textContent).not.toContain('正在加载条目')
   })
+
+  it('jumps to a typed page once and disables pagination while loading', async () => {
+    const resolvers: Array<(value: unknown) => void> = []
+    mocks.kunFetchGet
+      .mockResolvedValueOnce(response({ page: 1, total: 100, limit: 20 }))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolvers.push(resolve)
+          })
+      )
+
+    const container = await mount()
+    const input =
+      container.querySelector<HTMLInputElement>('[aria-label="页码"]')!
+    expect(input.value).toBe('1')
+    expect(input.disabled).toBe(false)
+
+    await act(async () => {
+      input.focus()
+      const setter = Object.getOwnPropertyDescriptor(
+        dom!.window.HTMLInputElement.prototype,
+        'value'
+      )?.set
+      setter?.call(input, '3')
+      input.dispatchEvent(new dom!.window.Event('input', { bubbles: true }))
+      input.dispatchEvent(
+        new dom!.window.KeyboardEvent('keydown', {
+          key: 'Enter',
+          bubbles: true
+        })
+      )
+    })
+
+    expect(input.value).toBe('3')
+    expect(input.disabled).toBe(true)
+    expect(mocks.kunFetchGet).toHaveBeenCalledTimes(2)
+    expect(mocks.kunFetchGet).toHaveBeenLastCalledWith(
+      '/workspace/entries',
+      expect.objectContaining({ page: 3 })
+    )
+
+    await act(async () => {
+      resolvers[0]!(response({ page: 3, total: 100, limit: 20 }))
+    })
+    expect(input.value).toBe('3')
+    expect(input.disabled).toBe(false)
+  })
 })

@@ -240,6 +240,7 @@ function WorkspaceResourceList() {
         <DashboardPagination
           page={page}
           totalPages={pages}
+          disabled={loading}
           onPageChange={setPage}
           className="border-0 bg-transparent px-0 py-0"
         />

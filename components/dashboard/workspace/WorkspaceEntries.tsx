@@ -396,9 +396,10 @@ export function WorkspaceEntries() {
         <p className="text-sm text-muted-foreground">没有符合条件的条目。</p>
       ) : null}
       <Pager
-        page={data?.page ?? page}
+        page={page}
         total={data?.total ?? 0}
         limit={data?.limit ?? WORKSPACE_PAGE_LIMIT}
+        disabled={loading}
         onPage={setPage}
       />
       <AlertDialog
@@ -629,11 +630,13 @@ function Pager({
   page,
   total,
   limit,
+  disabled,
   onPage
 }: {
   page: number
   total: number
   limit: number
+  disabled?: boolean
   onPage: (page: number) => void
 }) {
   const pages = Math.max(1, Math.ceil(total / limit))
@@ -642,6 +645,7 @@ function Pager({
     <DashboardPagination
       page={page}
       totalPages={pages}
+      disabled={disabled}
       onPageChange={onPage}
       className="border-0 bg-transparent px-0 py-0"
     />

@@ -266,6 +266,7 @@ export function IssueCaseList({
           totalPages={totalPages}
           total={total}
           unit="条"
+          disabled={loading}
           onPageChange={onPageChange}
         />
       ) : null}

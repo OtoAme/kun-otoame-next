@@ -267,6 +267,7 @@ export function InboxListPane({ inbox }: { inbox: UseInboxReturn }) {
         <DashboardPagination
           page={submissionPage}
           totalPages={historyLastPage}
+          disabled={listLoading}
           onPageChange={setSubmissionPage}
           className="text-xs"
         />

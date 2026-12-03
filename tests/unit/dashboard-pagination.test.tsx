@@ -132,4 +132,115 @@ describe('DashboardPagination', () => {
     })
     expect(ui.onPageChange).not.toHaveBeenCalled()
   })
+
+  it('keeps the target page when Enter triggers loading state and browser blurs the disabled input', async () => {
+    const pagesVisited: number[] = []
+    function StatefulListPager() {
+      const [page, setPage] = React.useState(1)
+      const [loadedPage, setLoadedPage] = React.useState(1)
+      const loading = page !== loadedPage
+      const total = loading ? 0 : 150
+      const totalPages = Math.max(1, Math.ceil(total / 30))
+
+      return (
+        <div>
+          <button
+            type="button"
+            data-finish-load
+            onClick={() => setLoadedPage(page)}
+          >
+            finish
+          </button>
+          <DashboardPagination
+            page={page}
+            totalPages={totalPages}
+            total={total}
+            unit="条"
+            disabled={loading}
+            onPageChange={(next) => {
+              pagesVisited.push(next)
+              setPage(next)
+            }}
+          />
+        </div>
+      )
+    }
+
+    await act(async () => {
+      root.render(<StatefulListPager />)
+    })
+
+    const input =
+      dom.window.document.querySelector<HTMLInputElement>(
+        '[aria-label="页码"]'
+      )!
+    await typePage(input, '3')
+    await act(async () => {
+      input.dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', {
+          key: 'Enter',
+          bubbles: true
+        })
+      )
+    })
+    expect(input.disabled).toBe(true)
+
+    // Real browsers dispatch focusout/blur when the focused input becomes disabled.
+    await act(async () => {
+      input.dispatchEvent(
+        new dom.window.FocusEvent('focusout', { bubbles: true })
+      )
+    })
+
+    expect(pagesVisited).toEqual([3])
+    expect(input.value).toBe('3')
+  })
+
+  it('does not clamp the active page back to 1 on blur while totalPages is temporarily 1', async () => {
+    const ui = await renderPager({ page: 3, totalPages: 1 })
+    await act(async () => {
+      ui.input().focus()
+      ui.input().blur()
+    })
+    expect(ui.onPageChange).not.toHaveBeenCalled()
+    expect(ui.input().value).toBe('3')
+  })
+
+  it('reverts the draft on Escape without jumping to the typed page', async () => {
+    const ui = await renderPager({ page: 1, totalPages: 5 })
+    await typePage(ui.input(), '4')
+    await act(async () => {
+      ui.input().dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', {
+          key: 'Escape',
+          bubbles: true
+        })
+      )
+    })
+    expect(ui.onPageChange).not.toHaveBeenCalled()
+    expect(ui.input().value).toBe('1')
+  })
+
+  it('ignores Enter and Escape while IME composition is active', async () => {
+    const ui = await renderPager({ page: 1, totalPages: 5 })
+    await typePage(ui.input(), '3')
+    await act(async () => {
+      ui.input().dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', {
+          key: 'Enter',
+          isComposing: true,
+          bubbles: true
+        })
+      )
+      ui.input().dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', {
+          key: 'Escape',
+          isComposing: true,
+          bubbles: true
+        })
+      )
+    })
+    expect(ui.onPageChange).not.toHaveBeenCalled()
+    expect(ui.input().value).toBe('3')
+  })
 })

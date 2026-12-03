@@ -3,6 +3,7 @@
 import {
   useEffect,
   useId,
+  useRef,
   useState,
   type KeyboardEvent,
   type ReactNode
@@ -43,35 +44,59 @@ export function DashboardPagination({
   const pages = Math.max(1, totalPages)
   const pagesId = useId()
   const [draft, setDraft] = useState(String(page))
+  const draftRef = useRef(String(page))
+  const skipBlurCommitRef = useRef(false)
+
+  const updateDraft = (next: string) => {
+    draftRef.current = next
+    setDraft(next)
+  }
 
   useEffect(() => {
-    setDraft(String(page))
+    skipBlurCommitRef.current = false
+    updateDraft(String(page))
   }, [page])
 
   const goTo = (next: number) => {
+    if (disabled) return
     const clamped = Math.min(pages, Math.max(1, next))
-    setDraft(String(clamped))
+    updateDraft(String(clamped))
     if (clamped !== page) onPageChange(clamped)
   }
 
   const commitDraft = () => {
-    const parsed = parsePageInput(draft)
-    if (parsed === null) {
-      setDraft(String(page))
+    if (disabled) {
+      updateDraft(String(page))
+      return
+    }
+    const parsed = parsePageInput(draftRef.current)
+    if (parsed === null || parsed === page) {
+      updateDraft(String(page))
       return
     }
     goTo(parsed)
   }
 
+  const handleBlur = () => {
+    if (skipBlurCommitRef.current) {
+      skipBlurCommitRef.current = false
+      return
+    }
+    commitDraft()
+  }
+
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return
     if (event.key === 'Enter') {
       event.preventDefault()
       commitDraft()
+      skipBlurCommitRef.current = true
       return
     }
     if (event.key === 'Escape') {
       event.preventDefault()
-      setDraft(String(page))
+      skipBlurCommitRef.current = true
+      updateDraft(String(page))
       event.currentTarget.blur()
     }
   }
@@ -114,8 +139,14 @@ export function DashboardPagination({
             aria-describedby={pagesId}
             disabled={disabled}
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onBlur={commitDraft}
+            onFocus={() => {
+              skipBlurCommitRef.current = false
+            }}
+            onChange={(event) => {
+              skipBlurCommitRef.current = false
+              updateDraft(event.target.value)
+            }}
+            onBlur={handleBlur}
             onKeyDown={handleKeyDown}
             className="h-8 w-12 px-1 text-center text-sm tabular-nums md:text-sm"
           />
