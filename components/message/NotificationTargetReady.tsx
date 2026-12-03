@@ -18,20 +18,25 @@ import {
 interface Props {
   path?: string
   enabled?: boolean
+  query?: Record<string, string>
 }
 
-const TargetReady = ({ path, enabled = true }: Props) => {
+const TargetReady = ({ path, enabled = true, query }: Props) => {
   const contentReady = useSessionContentReady()
   const marker = useRef<HTMLSpanElement>(null)
   const pathname = usePathname()
   const parameters = useSearchParams()
   const token = parameters.get(NOTIFICATION_ENTRY_PARAMETER)
+  const queryMatches = Object.entries(query ?? {}).every(
+    ([key, value]) => parameters.get(key) === value
+  )
   const session = useUserStore()
   useEffect(() => {
     if (
       !enabled ||
       !contentReady ||
       (path && window.location.pathname !== path) ||
+      !queryMatches ||
       !token ||
       session.sessionStatus !== 'authenticated' ||
       !session.sessionContext
@@ -141,6 +146,7 @@ const TargetReady = ({ path, enabled = true }: Props) => {
     parameters,
     path,
     enabled,
+    queryMatches,
     contentReady,
     session.sessionStatus,
     session.user.uid,

@@ -183,6 +183,18 @@ describe('notification card reading controls', () => {
     expect(container.textContent).toContain('提及')
   })
 
+  it('also migrates old admin links embedded in a quoted comment', async () => {
+    await render({
+      ...message,
+      type: 'comment',
+      eventType: 'comment-reply',
+      content: '回复了你的评论「原评论」\nTA 的回复内容：\n[审核入口](/admin/creator)'
+    })
+    const link = container.querySelector('blockquote a')
+    expect(link?.textContent).toBe('审核入口')
+    expect(link?.getAttribute('href')).toBe('/dashboard/creator')
+  })
+
   it.each([
     ['字'.repeat(350), false],
     ['字'.repeat(351), true],

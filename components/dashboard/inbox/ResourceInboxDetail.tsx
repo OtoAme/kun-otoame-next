@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import toast from 'react-hot-toast'
+import { NotificationTargetReady } from '~/components/message/NotificationTargetReady'
 
 import type { InboxItem } from '~/types/api/inbox'
 import { USER_ROLE_MAP } from '~/constants/user'
@@ -224,6 +225,10 @@ export function ResourceInboxDetail({
 
   const title = (
     <div className="flex items-start justify-between gap-2">
+      <NotificationTargetReady
+        path="/dashboard/inbox"
+        query={{ kind: 'resource-apply', id: String(item.id) }}
+      />
       <h3 className="min-w-0 break-all text-base font-semibold leading-snug">
         {resource.name || '未命名资源'}
       </h3>

@@ -10,6 +10,7 @@ import { formatTimeDifference } from '~/utils/time'
 import { generateUUID } from '~/utils/random'
 import { NotificationMarkdown } from './NotificationMarkdown'
 import { notificationContent } from '~/utils/notificationContent'
+import { notificationDestination } from '~/utils/notificationRoutes'
 import {
   AtSign,
   Bell,
@@ -77,10 +78,11 @@ const getNotificationIcon = (type: string) => {
 }
 
 const getCardRoute = (msg: Message) => {
-  // 已有链接优先（如事项通知的 /issue/id、管理员的 /dashboard/case/id）；
-  // 无链接时保持原兜底：有 sender 去其评论页，无 sender 回首页。
   if (msg.link) {
-    return msg.link
+    return notificationDestination(
+      msg.link,
+      typeof window === 'undefined' ? undefined : window.location.origin
+    )
   }
   if (!msg.sender) {
     return '/'

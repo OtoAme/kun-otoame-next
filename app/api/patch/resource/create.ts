@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { prisma } from '~/prisma/index'
 import { patchResourceCreateSchema } from '~/validations/patch'
 import { createMessage, createNotificationBatch } from '~/app/api/utils/message'
+import { notificationReviewHref } from '~/utils/notificationRoutes'
 import {
   cleanupUploadedResourceDirs,
   compensateUploadedResources,
@@ -239,7 +240,9 @@ export const createPatchResource = async (
             : `用户发布了${resourceTypeName}「${resource.name}」于「${currentPatch?.name ?? ''}」，请留意审查。`,
           sender_id: uid,
           recipient_id: admin.id,
-          link: needApproval ? '/admin/resource-apply' : patchLink
+          link: needApproval
+            ? notificationReviewHref('resource-apply', resource.id)
+            : patchLink
         }))
       )
     }

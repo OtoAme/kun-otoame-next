@@ -106,7 +106,7 @@ describe('applyForCreator', () => {
       link: `/user/${uid}/resource`
     })
     expect(mocks.createMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ recipient_id: 3, link: '/admin/creator' })
+      expect.objectContaining({ recipient_id: 3, link: '/dashboard/creator' })
     )
   })
 

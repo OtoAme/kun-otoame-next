@@ -8,6 +8,11 @@ import type { CompanyCandidate } from '~/app/api/company/identity/types'
 import type { InboxItem } from '~/types/api/inbox'
 import { PATCH_SUBMISSION_REVIEW_STATE_CHANGED_MESSAGE } from '~/constants/patchSubmission'
 
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/dashboard/inbox',
+  useSearchParams: () => new URLSearchParams()
+}))
+
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),

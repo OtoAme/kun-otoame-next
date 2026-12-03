@@ -9,6 +9,7 @@ import {
 } from 'react'
 import type { ReactNode, TouchEvent as ReactTouchEvent } from 'react'
 import { ArrowLeft, Inbox as InboxIcon } from 'lucide-react'
+import { NotificationTargetReady } from '~/components/message/NotificationTargetReady'
 
 import { Button } from '~/components/dashboard/ui/button'
 import {
@@ -315,7 +316,7 @@ function UnifiedInbox({ reviewerId, reviewerRole }: DashboardInboxProps) {
       )
     } else if (
       data.state === 'processed' &&
-      !(inbox.historyMode && data.item?.kind === 'submission')
+      data.item?.kind !== 'submission'
     ) {
       detailBody = (
         <StatePanel>
@@ -407,6 +408,12 @@ function UnifiedInbox({ reviewerId, reviewerRole }: DashboardInboxProps) {
       aria-label="待办处理"
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-md:flex-none max-md:overflow-visible"
     >
+      <NotificationTargetReady
+        path="/dashboard/inbox"
+        enabled={
+          selectionStatus === 'none' && !inbox.listLoading && !inbox.listError
+        }
+      />
       <InboxToolbar
         inbox={inbox}
         searchRef={searchRef}

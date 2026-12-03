@@ -6,6 +6,7 @@ import {
   PATCH_SUBMISSION_REVIEW_MIN_ROLE
 } from '~/constants/patchSubmission'
 import { createNotificationBatch } from '~/app/api/utils/message'
+import { notificationReviewHref } from '~/utils/notificationRoutes'
 import { PatchSubmissionError } from './quota'
 import { decodePatchSubmissionPayload } from './payloadCodec'
 import type { PatchSubmissionPayload } from '~/types/api/patchSubmission'
@@ -47,7 +48,9 @@ const notifyPatchSubmissionReviewers = async (
         content,
         sender_id: input.authorId,
         recipient_id: reviewer.id,
-        link: `/admin/submission/${input.submissionId}`
+        link:
+          notificationReviewHref('submission', input.submissionId) +
+          (input.event === 'withdrawn' ? '&submissionStatus=draft' : '')
       }))
     )
   } catch (error) {

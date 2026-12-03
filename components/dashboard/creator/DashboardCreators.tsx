@@ -314,6 +314,7 @@ export function DashboardCreators() {
       contentLabel="申请"
       searchByUser={false}
       hideSearch
+      notificationTargetPath="/dashboard/creator"
       columns={COLUMNS}
       toolbar={StatusSelect}
       card={(row) => ({

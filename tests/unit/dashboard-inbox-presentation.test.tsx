@@ -621,10 +621,20 @@ describe('dashboard inbox presentation', () => {
     expect(bodyText()).not.toContain('该内容已被处理')
   })
 
+  it('opens a processed submission from a notification without requiring a history filter', async () => {
+    const selected = submission(1)
+    await select(selected, {
+      historyMode: false,
+      item: { key: selected.key, data: { state: 'processed', item: selected } }
+    })
+    expect(bodyText()).toContain(`${selected.title}的完整详情`)
+    expect(bodyText()).not.toContain('该内容已被处理')
+  })
+
   it.each(['missing', 'processed'] as const)(
     'shows the %s item state and offers refresh and return actions',
     async (status) => {
-      const selected = submission(1)
+      const selected = caseItem
       await select(selected, {
         item: {
           key: selected.key,

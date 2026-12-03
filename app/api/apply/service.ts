@@ -50,7 +50,7 @@ export const applyForCreator = async (uid: number) => {
       content: `用户 ${user.name} 申请成为创作者，请前往审核。`,
       sender_id: uid,
       recipient_id: admin.id,
-      link: '/admin/creator'
+      link: '/dashboard/creator'
     }))
   )
 

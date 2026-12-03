@@ -102,6 +102,33 @@ const render = async (success = true, path = '/help/4') => {
 }
 
 describe('notification target successful presentation', () => {
+  it('waits for the selected review record and does not confirm a stale selection', async () => {
+    dom.reconfigure({
+      url: 'https://example.test/dashboard/inbox?kind=submission&id=12&notification-entry=token'
+    })
+    const renderReview = async (id: number, enabled = true) => {
+      await act(async () =>
+        root.render(
+          <article>
+            投稿详情
+            <NotificationTargetReady
+              path="/dashboard/inbox"
+              query={{ kind: 'submission', id: String(id) }}
+              enabled={enabled}
+            />
+          </article>
+        )
+      )
+    }
+    await renderReview(11)
+    expect(mocks.observers).toHaveLength(0)
+    await renderReview(12, false)
+    expect(mocks.observers).toHaveLength(0)
+    await renderReview(12)
+    expect(mocks.observers).toHaveLength(1)
+    await act(async () => mocks.observers[0].read())
+    expect(mocks.confirm).toHaveBeenCalledTimes(1)
+  })
   it('waits for the surrounding content and discards a lookup completed while it becomes pending', async () => {
     mocks.contentReady = false
     await render()

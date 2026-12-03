@@ -11,6 +11,7 @@ import {
   type ReactNode
 } from 'react'
 import { SlidersHorizontal, X } from 'lucide-react'
+import { NotificationTargetReady } from '~/components/message/NotificationTargetReady'
 
 import {
   DashboardMasterDetail,
@@ -221,6 +222,8 @@ export interface SearchableListPageProps<Row extends { id: number }> {
   searchByUser?: boolean
   /** For lists the API cannot search at all; filters still apply. */
   hideSearch?: boolean
+  /** Opt in when notifications target the successfully loaded list. */
+  notificationTargetPath?: string
   /** Extra controls placed after the search box. */
   toolbar?: (ctx: FilterContext) => ReactNode
   /**
@@ -269,6 +272,7 @@ export function SearchableListPage<Row extends { id: number }>({
   batchDelete,
   searchByUser = true,
   hideSearch = false,
+  notificationTargetPath,
   toolbar,
   validateSearch,
   searchPlaceholder,
@@ -432,6 +436,12 @@ export function SearchableListPage<Row extends { id: number }>({
       className="flex h-full min-h-0 flex-col overflow-hidden"
     >
       <div className="flex shrink-0 flex-wrap items-center gap-2 p-3">
+        {notificationTargetPath && (
+          <NotificationTargetReady
+            path={notificationTargetPath}
+            enabled={!loading && error === null && query.selected === null}
+          />
+        )}
         {searchByUser && !hideSearch && (
           <Select
             value={query.searchType}

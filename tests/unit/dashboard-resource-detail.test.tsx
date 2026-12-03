@@ -4,6 +4,11 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InboxItem } from '~/types/api/inbox'
 
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/dashboard/inbox',
+  useSearchParams: () => new URLSearchParams()
+}))
+
 const mocks = vi.hoisted(() => ({
   put: vi.fn(),
   success: vi.fn(),

@@ -116,6 +116,24 @@ describe('MessageCard', () => {
   })
 
   it.each([
+    [
+      'historical submission notice opens its review in the dashboard',
+      null,
+      '/admin/submission/12',
+      '/dashboard/inbox?kinds=submission&kind=submission&id=12'
+    ],
+    [
+      'historical resource notice opens the resource review queue',
+      null,
+      '/admin/resource-apply',
+      '/dashboard/inbox?kinds=resource-apply'
+    ],
+    [
+      'historical creator notice opens the dashboard',
+      null,
+      '/admin/creator',
+      '/dashboard/creator'
+    ],
     ['sender null with issue link keeps /issue href', null, '/issue/12', '/issue/12'],
     [
       'sender null with dashboard link keeps href',
@@ -167,6 +185,33 @@ describe('MessageCard', () => {
 
     expect(dom.window.document.querySelector('a')?.getAttribute('href')).toBe(
       expectedHref
+    )
+  })
+
+  it('also migrates an already-read notification link', async () => {
+    dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' })
+    vi.stubGlobal('window', dom.window)
+    vi.stubGlobal('document', dom.window.document)
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const { MessageCard } = await import('~/components/message/MessageCard')
+    root = createRoot(document.getElementById('root')!)
+    await act(async () =>
+      root!.render(
+        <MessageCard
+          msg={{
+            id: 2,
+            type: 'system',
+            content: '已读审核通知',
+            status: 1,
+            link: '/admin/creator',
+            created: '2026-06-29T00:00:00.000Z',
+            sender: null
+          }}
+        />
+      )
+    )
+    expect(document.querySelector('a')?.getAttribute('href')).toBe(
+      '/dashboard/creator'
     )
   })
 })

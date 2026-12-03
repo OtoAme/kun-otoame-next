@@ -89,7 +89,7 @@ describe('patch submission reviewer notification', () => {
       expect.objectContaining({
         type: 'system',
         recipient_id: 3,
-        link: '/admin/submission/1'
+        link: '/dashboard/inbox?kinds=submission&kind=submission&id=1'
       })
     )
     expect(consoleError).toHaveBeenCalledWith(
@@ -141,7 +141,7 @@ describe('patch submission withdrawal notification', () => {
         content: expect.stringContaining('撤回了游戏条目《Notification game》'),
         sender_id: 2,
         recipient_id: 3,
-        link: '/admin/submission/1'
+        link: '/dashboard/inbox?kinds=submission&kind=submission&id=1&submissionStatus=draft'
       })
     )
   })

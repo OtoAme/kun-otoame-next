@@ -68,6 +68,109 @@ afterEach(() => {
 })
 
 describe('notification reading identity and detail handoff', () => {
+  it('recovers a console entry across a full page reload without persisting the notification body', async () => {
+    const target = '/admin/submission/12'
+    const href = reading.notificationEntryHref(target, token)
+    reading.rememberNotificationEntry(token, { identity, item, target })
+    const stored = dom.window.sessionStorage.getItem('kun-notification-entry')
+    expect(stored).not.toBeNull()
+    expect(stored).not.toContain('content')
+    vi.resetModules()
+    ;({ useUserStore } = await import('~/store/userStore'))
+    reading = await import('~/utils/notificationReading')
+    const reloadedIdentity = { ...identity, generation: 0 }
+    useUserStore.setState({
+      user: { ...useUserStore.getState().user, uid: identity.uid },
+      sessionStatus: 'authenticated',
+      sessionContext: identity.context,
+      sessionGeneration: 0
+    })
+    expect(
+      await reading.resolveNotificationEntry(reloadedIdentity, token, href)
+    ).toMatchObject({ identity: reloadedIdentity, item, target })
+    expect(
+      dom.window.sessionStorage.getItem('kun-notification-entry')
+    ).toBeNull()
+  })
+
+  it('rejects expired or other-session console handoffs and tolerates unavailable session storage', async () => {
+    const target = '/admin/creator'
+    const href = '/dashboard/creator?notification-entry=' + token
+    for (const entry of [
+      {
+        identity: { ...identity, context: 'other-context' },
+        item,
+        target,
+        enteredAt: Date.now()
+      },
+      { identity, item, target, enteredAt: Date.now() - 11 * 60_000 }
+    ]) {
+      dom.window.sessionStorage.setItem(
+        'kun-notification-entry',
+        JSON.stringify({ token, entry })
+      )
+      vi.stubGlobal('BroadcastChannel', undefined)
+      expect(
+        await reading.resolveNotificationEntry(identity, token, href)
+      ).toBeNull()
+    }
+    const storage = vi
+      .spyOn(dom.window.Storage.prototype, 'setItem')
+      .mockImplementation(() => {
+        throw new Error('storage blocked')
+      })
+    expect(() =>
+      reading.rememberNotificationEntry(token, { identity, item, target })
+    ).not.toThrow()
+    expect(
+      await reading.resolveNotificationEntry(identity, token, href)
+    ).toMatchObject({ identity, item, target })
+    storage.mockRestore()
+  })
+
+  it('clears the full-reload handoff on logout', () => {
+    reading.rememberNotificationEntry(token, {
+      identity,
+      item,
+      target: '/admin/creator'
+    })
+    expect(
+      dom.window.sessionStorage.getItem('kun-notification-entry')
+    ).not.toBeNull()
+    useUserStore.setState({ sessionStatus: 'guest', sessionContext: null })
+    expect(
+      dom.window.sessionStorage.getItem('kun-notification-entry')
+    ).toBeNull()
+  })
+  it('hands an old review notice to the new dashboard while retaining its stored link for read confirmation', async () => {
+    const target = '/admin/submission/12'
+    const destination =
+      '/dashboard/inbox?kinds=submission&kind=submission&id=12'
+    const href = reading.notificationEntryHref(target, token)
+    expect(href).toBe(destination + '&notification-entry=' + token)
+    reading.rememberNotificationEntry(token, { identity, item, target })
+    expect(
+      await reading.resolveNotificationEntry(identity, token, href)
+    ).toMatchObject({ identity, item, target })
+    expect(
+      reading.notificationTargetMatches(
+        target,
+        destination.replace('id=12', 'id=13')
+      )
+    ).toBe(false)
+    expect(
+      reading.notificationTargetMatches(
+        target,
+        '/dashboard/inbox?kinds=submission'
+      )
+    ).toBe(false)
+    await reading.confirmNotificationItems(identity, [item], target)
+    expect(mocks.put).toHaveBeenCalledWith(
+      '/message/read',
+      { items: [item], target },
+      expect.anything()
+    )
+  })
   it('invalidates the affected category and combined views after a bulk action while preserving other categories', () => {
     const category = cache.notificationView(identity, 'help:unread:20')
     const combined = cache.notificationView(identity, ':all:30')

@@ -3,6 +3,7 @@ import { beginUnreadRead, seedSessionUnread } from '~/utils/messageSync'
 import { KunFetchError, kunFetchPut } from '~/utils/kunFetch'
 import { refreshUserSession } from '~/utils/sessionClient'
 import { isNotificationVersion } from '~/constants/notification'
+import { notificationDestination } from '~/utils/notificationRoutes'
 import {
   parseWorkspaceIssueNotification,
   workspaceIssueHref
@@ -146,6 +147,7 @@ export interface NotificationEntry {
 
 export const NOTIFICATION_ENTRY_PARAMETER = 'notification-entry'
 const entries = new Map<string, NotificationEntry>()
+const reloadEntryKey = 'kun-notification-entry'
 let channel: BroadcastChannel | null = null
 const entryLifetime = 10 * 60_000
 const isEntry = (value: unknown): value is NotificationEntry => {
@@ -194,7 +196,9 @@ export const notificationEntryHref = (target: string, token: string) => {
   try {
     const issueId = parseWorkspaceIssueNotification(target)
     const url = new URL(
-      issueId ? workspaceIssueHref(issueId) : target,
+      issueId
+        ? workspaceIssueHref(issueId)
+        : notificationDestination(target, window.location.origin),
       window.location.href
     )
     if (url.origin !== window.location.origin) return target
@@ -213,6 +217,24 @@ export const rememberNotificationEntry = (
   if (!isEntry(entry) || !isCurrentNotificationIdentity(value.identity)) return
   if (entries.size >= 50) entries.delete(entries.keys().next().value!)
   entries.set(token, entry)
+  // Crossing site/console root layouts reloads the document and loses memory.
+  // Keep only one short-lived entry, without the notification body or credentials.
+  try {
+    const destination = new URL(
+      notificationDestination(value.target, window.location.origin),
+      window.location.href
+    )
+    if (
+      destination.origin === window.location.origin &&
+      /^\/(?:dashboard|workspace)(?:\/|$)/.test(destination.pathname)
+    )
+      window.sessionStorage.setItem(
+        reloadEntryKey,
+        JSON.stringify({ token, entry })
+      )
+  } catch {
+    // Storage can be disabled; navigation and the in-memory handoff still work.
+  }
   entryChannel()
 }
 
@@ -220,7 +242,9 @@ export const notificationTargetMatches = (target: string, current: string) => {
   try {
     const issueId = parseWorkspaceIssueNotification(target)
     const destination = new URL(
-      issueId ? workspaceIssueHref(issueId) : target,
+      issueId
+        ? workspaceIssueHref(issueId)
+        : notificationDestination(target, window.location.origin),
       window.location.origin
     )
     const actual = new URL(current, window.location.origin)
@@ -252,6 +276,22 @@ export const resolveNotificationEntry = async (
   const local = entries.get(token)
   if (valid(local) && local!.identity.generation === identity.generation)
     return local!
+  try {
+    const stored = JSON.parse(
+      window.sessionStorage.getItem(reloadEntryKey) ?? 'null'
+    )
+    if (stored !== null && (!isEntry(stored.entry) || stored.token === token)) {
+      window.sessionStorage.removeItem(reloadEntryKey)
+      if (stored.token === token && valid(stored.entry)) {
+        // A document reload starts a new local generation of the same session.
+        const entry = { ...stored.entry, identity }
+        entries.set(token, entry)
+        return entry
+      }
+    }
+  } catch {
+    // A blocked or damaged store must not prevent following a notification.
+  }
   const bus = entryChannel()
   if (!bus) return null
   return new Promise((resolve) => {
@@ -281,6 +321,17 @@ export const resolveNotificationEntry = async (
 }
 
 useUserStore.subscribe((state, previous) => {
+  if (
+    state.sessionStatus === 'guest' ||
+    (previous.sessionStatus === 'authenticated' &&
+      (state.user.uid !== previous.user.uid ||
+        state.sessionContext !== previous.sessionContext ||
+        state.sessionGeneration !== previous.sessionGeneration))
+  ) {
+    try {
+      window.sessionStorage.removeItem(reloadEntryKey)
+    } catch {}
+  }
   if (
     state.sessionStatus === 'guest' ||
     state.user.uid !== previous.user.uid ||

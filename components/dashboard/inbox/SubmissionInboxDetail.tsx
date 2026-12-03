@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle } from 'lucide-react'
+import { NotificationTargetReady } from '~/components/message/NotificationTargetReady'
 
 import {
   AlertDialog,
@@ -386,6 +387,11 @@ export function SubmissionInboxDetail({
 
   const title = (
     <div className="flex items-start justify-between gap-2">
+      <NotificationTargetReady
+        path="/dashboard/inbox"
+        query={{ kind: 'submission', id: String(item.id) }}
+        enabled={!loading && !fetchError}
+      />
       <h3 className="min-w-0 break-all text-base font-semibold leading-snug">
         {detail.name}
       </h3>

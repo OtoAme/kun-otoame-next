@@ -8,6 +8,7 @@ import remarkRehype from 'remark-rehype'
 import rehypeSanitize from 'rehype-sanitize'
 import { KunExternalLink } from '~/components/kun/external-link/ExternalLink'
 import { sanitizeUserUrl } from '~/utils/safeUrl'
+import { notificationDestination } from '~/utils/notificationRoutes'
 
 const inlineTags = ['a', 'em', 'strong', 'del', 'code', 'br']
 const parser = unified()
@@ -63,14 +64,18 @@ function renderNode(node: ContentNode, key: number): ReactNode {
       : null
   if (!href || href.includes('\\') || href.startsWith('//'))
     return <Fragment key={key}>{children}</Fragment>
-  if (/^https?:\/\//i.test(href))
+  const destination = notificationDestination(
+    href,
+    typeof window === 'undefined' ? undefined : window.location.origin
+  )
+  if (/^https?:\/\//i.test(destination))
     return (
-      <KunExternalLink key={key} link={href} showAnchorIcon={false}>
+      <KunExternalLink key={key} link={destination} showAnchorIcon={false}>
         {children}
       </KunExternalLink>
     )
   return (
-    <Link key={key} href={href} prefetch={false}>
+    <Link key={key} href={destination} prefetch={false}>
       {children}
     </Link>
   )
