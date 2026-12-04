@@ -13,7 +13,7 @@ describe('safeRevalidatePath', () => {
   })
 
   it('calls Next revalidatePath with the route and type', () => {
-    safeRevalidatePath('/company/7', 'page')
+    expect(safeRevalidatePath('/company/7', 'page')).toBe(true)
 
     expect(revalidatePathMock).toHaveBeenCalledWith('/company/7', 'page')
   })
@@ -23,6 +23,6 @@ describe('safeRevalidatePath', () => {
       throw new Error('Invariant: static generation store missing')
     })
 
-    expect(() => safeRevalidatePath('/tag/15', 'page')).not.toThrow()
+    expect(safeRevalidatePath('/tag/15', 'page')).toBe(false)
   })
 })

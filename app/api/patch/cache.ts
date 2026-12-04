@@ -138,8 +138,9 @@ export const invalidatePatchContentCache = async (uniqueId: string) => {
     delKv(getPatchIntroductionCacheKey(uniqueId))
   ])
 
-  safeRevalidatePath(`/${uniqueId}`, 'page')
-  await purgePublicPageCache([`/${uniqueId}`])
+  const revalidated = safeRevalidatePath(`/${uniqueId}`, 'page')
+  const purge = await purgePublicPageCache([`/${uniqueId}`])
+  return revalidated && purge.success
 }
 
 export const invalidatePatchListCaches = async () => {
@@ -153,12 +154,15 @@ export const invalidatePatchListCaches = async () => {
     invalidateAnonymousApiResponseCaches()
   ])
 
-  safeRevalidatePath('/', 'page')
-  safeRevalidatePath('/otomegame', 'page')
-  await Promise.all([
+  const homeRevalidated = safeRevalidatePath('/', 'page')
+  const listRevalidated = safeRevalidatePath('/otomegame', 'page')
+  const purges = await Promise.all([
     purgePublicPageCache(['/', '/otomegame']),
     purgePublicApiCache(ANONYMOUS_PUBLIC_API_PATHS)
   ])
+  return (
+    homeRevalidated && listRevalidated && purges.every((purge) => purge.success)
+  )
 }
 
 export const invalidateCompanyCaches = async (companyId?: number) => {

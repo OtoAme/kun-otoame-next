@@ -208,7 +208,9 @@ export interface SearchableListPageProps<Row extends { id: number }> {
   contentLabel: string
   columns: ListColumn<Row>[]
   /** Compact two-line rendering for very narrow lists. */
-  card: (row: Row) => { text: ReactNode; meta: ReactNode }
+  card: (row: Row) => { text: ReactNode; meta: ReactNode; action?: ReactNode }
+  /** Increment to trigger an in-place list refresh keeping current query & selection. */
+  refreshSignal?: number
   detail: (
     row: Row,
     actions: { onUpdated: () => void; onDeleted: (count: number) => void }
@@ -277,7 +279,8 @@ export function SearchableListPage<Row extends { id: number }>({
   validateSearch,
   searchPlaceholder,
   filterPanel,
-  filterChips
+  filterChips,
+  refreshSignal
 }: SearchableListPageProps<Row>) {
   const {
     query,
@@ -362,6 +365,17 @@ export function SearchableListPage<Row extends { id: number }>({
   const selected = rows.find((row) => row.id === query.selected) ?? null
 
   const handleUpdated = useCallback(() => refresh(), [refresh])
+  const lastRefreshSignal = useRef(refreshSignal)
+  useEffect(() => {
+    if (
+      refreshSignal === undefined ||
+      refreshSignal === lastRefreshSignal.current
+    ) {
+      return
+    }
+    lastRefreshSignal.current = refreshSignal
+    refresh()
+  }, [refreshSignal, refresh])
   const handleDeleted = useCallback(
     (count: number) => {
       setChecked(new Set())
@@ -383,6 +397,7 @@ export function SearchableListPage<Row extends { id: number }>({
     event: KeyboardEvent<HTMLTableRowElement>,
     index: number
   ) => {
+    if (event.target !== event.currentTarget) return
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
       select(rows[index].id)
@@ -612,6 +627,9 @@ export function SearchableListPage<Row extends { id: number }>({
                       {content.meta}
                     </span>
                   </button>
+                  {content.action ? (
+                    <div className="shrink-0 self-center">{content.action}</div>
+                  ) : null}
                 </li>
               )
             })

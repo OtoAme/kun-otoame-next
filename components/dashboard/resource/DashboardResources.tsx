@@ -1,15 +1,20 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { Loader2, Pencil, Trash2 } from 'lucide-react'
+import { ExternalLink, Loader2, Pencil, Trash2, X } from 'lucide-react'
 
+import { describePostSaveNotice } from '~/components/dashboard/inbox/ResourceEditForm'
 import {
   SearchableListPage,
   UserAvatar,
   type ListColumn
 } from '~/components/dashboard/page/SearchableListPage'
+import {
+  DashboardResourceEditDialog,
+  type DashboardResourceEditTarget
+} from '~/components/dashboard/resource/DashboardResourceEditDialog'
 import { WorkspaceDiskKindBadge } from '~/components/dashboard/workspace/WorkspaceDiskKindBadge'
 import {
   AlertDialog,
@@ -188,7 +193,9 @@ function ResourceDeleteDialog({
   )
 }
 
-const COLUMNS: ListColumn<ResourceRow>[] = [
+const buildColumns = (
+  onEdit: (row: ResourceRow, trigger: HTMLButtonElement) => void
+): ListColumn<ResourceRow>[] => [
   {
     key: 'name',
     header: '资源',
@@ -266,14 +273,36 @@ const COLUMNS: ListColumn<ResourceRow>[] = [
         {formatChinaDateTime(row.created)}
       </span>
     )
+  },
+  {
+    key: 'actions',
+    header: '操作',
+    align: 'right',
+    cell: (row) => (
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`编辑资源 #${row.id}`}
+        onClick={(event) => {
+          event.stopPropagation()
+          onEdit(row, event.currentTarget)
+        }}
+        onKeyDown={(event) => event.stopPropagation()}
+      >
+        <Pencil aria-hidden />
+      </Button>
+    )
   }
 ]
 
 function ResourceDetail({
   resource,
+  onEdit,
   onDeleted
 }: {
   resource: ResourceRow
+  onEdit: (row: ResourceRow, trigger: HTMLButtonElement) => void
   onDeleted: (count: number) => void
 }) {
   const facts = readPublicMirrorFacts(resource)
@@ -394,10 +423,19 @@ function ResourceDetail({
         </ul>
       </div>
       <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={(event) => onEdit(resource, event.currentTarget)}
+        >
+          <Pencil />
+          编辑
+        </Button>
         <Button variant="outline" size="sm" asChild>
           <a href={frontHref(resource)} target="_blank" rel="noreferrer">
-            <Pencil />
-            到游戏页编辑
+            <ExternalLink />
+            在前台查看
           </a>
         </Button>
         <ResourceDeleteDialog
@@ -410,33 +448,116 @@ function ResourceDetail({
   )
 }
 
-export function DashboardResources() {
+export function DashboardResources({
+  reviewer
+}: {
+  reviewer: { id: number; role: number }
+}) {
+  const [editTarget, setEditTarget] =
+    useState<DashboardResourceEditTarget | null>(null)
+  const [editTrigger, setEditTrigger] = useState<HTMLElement | null>(null)
+  const [refreshSignal, setRefreshSignal] = useState(0)
+  const [postSaveNotice, setPostSaveNotice] = useState<{
+    resourceId: number
+    message: string
+  } | null>(null)
+
+  const openEdit = useCallback(
+    (row: ResourceRow, trigger: HTMLButtonElement) => {
+      setPostSaveNotice(null)
+      setEditTrigger(trigger)
+      setEditTarget({
+        id: row.id,
+        name: row.name,
+        patchName: row.patchName,
+        status: row.status
+      })
+    },
+    []
+  )
+
+  const columns = useMemo(() => buildColumns(openEdit), [openEdit])
+
   return (
-    <SearchableListPage<ResourceRow>
-      config={RESOURCE_LIST_CONFIG}
-      title="下载资源"
-      noun="资源"
-      contentLabel="关键词"
-      searchPlaceholder={resourceSearchPlaceholder}
-      searchByUser={false}
-      columns={COLUMNS}
-      toolbar={ResourceToolbar}
-      filterPanel={ResourceFilterPanel}
-      filterChips={resourceFilterChips}
-      card={(row) => ({
-        text: row.name || '未命名资源',
-        meta: `${RESOURCE_STATUS_MAP[row.status] ?? row.status} · ${row.patchName} · ${row.user.name}`
-      })}
-      detail={(row, actions) => (
-        <ResourceDetail resource={row} onDeleted={actions.onDeleted} />
-      )}
-      batchDelete={({ ids, onDeleted }) => (
-        <ResourceDeleteDialog
-          ids={ids}
-          label="批量删除"
-          onDeleted={onDeleted}
-        />
-      )}
-    />
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {postSaveNotice ? (
+        <div className="shrink-0 px-4 pt-4 md:px-6 md:pt-5">
+          <div
+            role="status"
+            className="flex items-start justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
+          >
+            <p className="min-w-0 break-words">
+              资源 #{postSaveNotice.resourceId}：{postSaveNotice.message}
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label="关闭提示"
+              onClick={() => setPostSaveNotice(null)}
+            >
+              <X />
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      <SearchableListPage<ResourceRow>
+        config={RESOURCE_LIST_CONFIG}
+        title="下载资源"
+        noun="资源"
+        contentLabel="关键词"
+        searchPlaceholder={resourceSearchPlaceholder}
+        searchByUser={false}
+        columns={columns}
+        toolbar={ResourceToolbar}
+        filterPanel={ResourceFilterPanel}
+        filterChips={resourceFilterChips}
+        refreshSignal={refreshSignal}
+        card={(row) => ({
+          text: row.name || '未命名资源',
+          meta: `${RESOURCE_STATUS_MAP[row.status] ?? row.status} · ${row.patchName} · ${row.user.name}`,
+          action: (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label={`编辑资源 #${row.id}`}
+              onClick={(event) => openEdit(row, event.currentTarget)}
+            >
+              <Pencil />
+              编辑
+            </Button>
+          )
+        })}
+        detail={(row, actions) => (
+          <ResourceDetail
+            resource={row}
+            onEdit={openEdit}
+            onDeleted={actions.onDeleted}
+          />
+        )}
+        batchDelete={({ ids, onDeleted }) => (
+          <ResourceDeleteDialog
+            ids={ids}
+            label="批量删除"
+            onDeleted={onDeleted}
+          />
+        )}
+      />
+      <DashboardResourceEditDialog
+        target={editTarget}
+        reviewer={reviewer}
+        triggerElement={editTrigger}
+        onClose={() => setEditTarget(null)}
+        onSaved={(response, target) => {
+          setEditTarget(null)
+          const notice = describePostSaveNotice(response)
+          setPostSaveNotice(
+            notice ? { resourceId: target.id, message: notice } : null
+          )
+          setRefreshSignal((value) => value + 1)
+        }}
+      />
+    </div>
   )
 }

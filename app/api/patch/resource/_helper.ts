@@ -211,8 +211,9 @@ export const updatePatchAttributes = async (patchId: number, tx?: any) => {
 }
 
 export const deletePatchResourceCache = async (uniqueId: string) => {
-  await Promise.all([
+  const refreshed = await Promise.all([
     invalidatePatchContentCache(uniqueId),
     invalidatePatchListCaches()
   ])
+  return refreshed.every((result) => result === true)
 }

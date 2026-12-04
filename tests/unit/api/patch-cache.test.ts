@@ -39,17 +39,16 @@ describe('patch cache invalidation', () => {
     redisMocks.getKv.mockResolvedValue(null)
     redisMocks.getKvs.mockResolvedValue([])
     redisMocks.setKv.mockResolvedValue(undefined)
-    purgePublicApiCacheMock.mockResolvedValue(undefined)
-    purgePublicPageCacheMock.mockResolvedValue(undefined)
+    safeRevalidatePathMock.mockReturnValue(true)
+    purgePublicApiCacheMock.mockResolvedValue({ status: 200, success: true })
+    purgePublicPageCacheMock.mockResolvedValue({ status: 200, success: true })
   })
 
   it('revalidates patch content route after deleting cached patch content', async () => {
     await invalidatePatchContentCache('abc12345')
 
     expect(redisMocks.delKv).toHaveBeenCalledWith('patch:abc12345')
-    expect(redisMocks.delKv).toHaveBeenCalledWith(
-      'patch:introduction:abc12345'
-    )
+    expect(redisMocks.delKv).toHaveBeenCalledWith('patch:introduction:abc12345')
     expect(safeRevalidatePathMock).toHaveBeenCalledWith('/abc12345', 'page')
     expect(purgePublicPageCacheMock).toHaveBeenCalledWith(['/abc12345'])
   })
@@ -120,9 +119,7 @@ describe('patch cache invalidation', () => {
     expect(safeRevalidatePathMock).toHaveBeenCalledWith('/tag', 'page')
     expect(safeRevalidatePathMock).toHaveBeenCalledWith('/tag/15', 'page')
     expect(purgePublicPageCacheMock).toHaveBeenCalledWith(['/tag', '/tag/15'])
-    expect(purgePublicApiCacheMock).toHaveBeenCalledWith([
-      '/api/tag/otomegame'
-    ])
+    expect(purgePublicApiCacheMock).toHaveBeenCalledWith(['/api/tag/otomegame'])
   })
 
   it('revalidates only tag list path when tag id is unknown', async () => {
@@ -135,8 +132,6 @@ describe('patch cache invalidation', () => {
     expect(redisMocks.delKvPattern).toHaveBeenCalledWith('anonymous_api:*')
     expect(safeRevalidatePathMock).toHaveBeenCalledWith('/tag', 'page')
     expect(purgePublicPageCacheMock).toHaveBeenCalledWith(['/tag'])
-    expect(purgePublicApiCacheMock).toHaveBeenCalledWith([
-      '/api/tag/otomegame'
-    ])
+    expect(purgePublicApiCacheMock).toHaveBeenCalledWith(['/api/tag/otomegame'])
   })
 })

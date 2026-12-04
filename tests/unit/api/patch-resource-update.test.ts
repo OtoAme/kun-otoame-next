@@ -40,7 +40,10 @@ vi.mock('~/app/api/patch/resource/linkHealthProjection', async (original) => ({
   >()),
   getLinkDisputeSources: vi.fn(async () => new Map())
 }))
-import { updatePatchResource, updateWorkspacePatchResource } from '~/app/api/patch/resource/update'
+import {
+  updatePatchResource,
+  updateWorkspacePatchResource
+} from '~/app/api/patch/resource/update'
 import { LINK_HEALTH_ERRORS } from '~/constants/linkHealth'
 const date = new Date('2026-10-09T00:00:00Z')
 const makeLink = (id = 30, order = 0) => ({
@@ -205,21 +208,37 @@ describe('stable resource edits', () => {
     resource.links[0].storage = 'touchgal'
     const { resourceId, patchId: _patchId, ...input } = request()
     const protectedInput = { ...input, links: [{ id: 30, version: 1 }] }
-    expect(typeof await updateWorkspacePatchResource(resourceId, protectedInput, 3, 2)).not.toBe('string')
+    expect(
+      typeof (await updateWorkspacePatchResource(
+        resourceId,
+        protectedInput,
+        3,
+        2
+      ))
+    ).not.toBe('string')
     expect(db.patch_resource_link.updateMany).not.toHaveBeenCalled()
-    expect(await updateWorkspacePatchResource(resourceId, input, 3, 2)).toBe('您没有权限操作该资源')
-    expect(await updateWorkspacePatchResource(resourceId, protectedInput, 99, 4)).toBe('您没有权限操作该资源')
+    expect(await updateWorkspacePatchResource(resourceId, input, 3, 2)).toBe(
+      '您没有权限操作该资源'
+    )
+    expect(
+      await updateWorkspacePatchResource(resourceId, protectedInput, 99, 4)
+    ).toBe('您没有权限操作该资源')
   })
-  it.each([1, 2])('refuses ordinary author status %s after locking, before any write', async (status) => {
-    const input = request()
-    db.$queryRaw.mockImplementation(async () => {
-      resource.status = status
-      return [{ id: 10 }]
-    })
-    expect(await updatePatchResource(input, 3, 2)).toBe('待审核或封禁的资源暂不支持编辑')
-    expect(db.patch_resource.update).not.toHaveBeenCalled()
-    expect(db.patch_resource_link.updateMany).not.toHaveBeenCalled()
-  })
+  it.each([1, 2])(
+    'refuses ordinary author status %s after locking, before any write',
+    async (status) => {
+      const input = request()
+      db.$queryRaw.mockImplementation(async () => {
+        resource.status = status
+        return [{ id: 10 }]
+      })
+      expect(await updatePatchResource(input, 3, 2)).toBe(
+        '待审核或封禁的资源暂不支持编辑'
+      )
+      expect(db.patch_resource.update).not.toHaveBeenCalled()
+      expect(db.patch_resource_link.updateMany).not.toHaveBeenCalled()
+    }
+  )
   it('allows ordinary removal before an unchanged protected slot without compacting its order', async () => {
     resource.links.push({ ...makeLink(31, 1), storage: 'touchgal' })
     const input = request()
@@ -469,9 +488,31 @@ describe('stable resource edits', () => {
     })
     helpers.finalizeUploadedResources.mockRejectedValue(new Error('finalize'))
     helpers.deletePatchResourceCache.mockRejectedValue(new Error('cache'))
-    expect(
-      typeof (await updatePatchResource(request(), 3, 3, { onSaved: audit }))
-    ).not.toBe('string')
+    const result = await updatePatchResource(request(), 3, 3, {
+      onSaved: audit
+    })
+    expect(typeof result).not.toBe('string')
+    if (typeof result !== 'string') {
+      expect(result.cacheRefreshed).toBe(false)
+    }
+    expect(audit).toHaveBeenCalledOnce()
+    expect(helpers.compensateUploadedResources).not.toHaveBeenCalled()
+  })
+  it('reports cacheRefreshed true when postcommit cache invalidation succeeds', async () => {
+    const result = await updatePatchResource(request(), 3, 4)
+    expect(typeof result).not.toBe('string')
+    if (typeof result !== 'string') {
+      expect(result.cacheRefreshed).toBe(true)
+    }
+  })
+  it('preserves the committed save when cache invalidation returns false without throwing', async () => {
+    const audit = vi.fn()
+    helpers.deletePatchResourceCache.mockResolvedValue(false)
+    const result = await updatePatchResource(request(), 3, 3, {
+      onSaved: audit
+    })
+    expect(typeof result).not.toBe('string')
+    if (typeof result !== 'string') expect(result.cacheRefreshed).toBe(false)
     expect(audit).toHaveBeenCalledOnce()
     expect(helpers.compensateUploadedResources).not.toHaveBeenCalled()
   })

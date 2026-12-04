@@ -545,13 +545,18 @@ const savePatchResource = async (
       await resourcePostCommit('obsolete-resource-object', () =>
         deletePatchResourceLink(content)
       )
-    await resourcePostCommit('resource-cache', () =>
+    const cacheRefreshed = await resourcePostCommit('resource-cache', () =>
       deletePatchResourceCache(result.uniqueId)
     )
-    return checkRelinkedResource(result.response, input.baseLinks, {
-      uid,
-      role: userRole
-    })
+    const checked = await checkRelinkedResource(
+      result.response,
+      input.baseLinks,
+      {
+        uid,
+        role: userRole
+      }
+    )
+    return { ...checked, cacheRefreshed }
   } catch (error) {
     if (!committed) {
       // Content-addressed uploads can replace an already referenced object.

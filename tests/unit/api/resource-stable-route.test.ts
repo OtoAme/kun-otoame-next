@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   update: vi.fn(),
-  adminUpdate: vi.fn()
+  adminUpdate: vi.fn(),
+  adminGet: vi.fn()
 }))
 vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: mocks.auth
@@ -19,7 +20,12 @@ vi.mock('~/app/api/patch/resource/create', () => ({
   createPatchResource: vi.fn()
 }))
 vi.mock('~/app/api/patch/resource/delete', () => ({ deleteResource: vi.fn() }))
-vi.mock('~/app/api/admin/resource/get', () => ({ getPatchResource: vi.fn() }))
+vi.mock('~/app/api/admin/resource/get', () => ({
+  getPatchResource: mocks.adminGet
+}))
+vi.mock('~/app/api/utils/getNSFWHeader', () => ({
+  getNSFWHeader: vi.fn().mockResolvedValue({ content_limit: 'sfw' })
+}))
 vi.mock('~/app/api/admin/resource/delete', () => ({ deleteResource: vi.fn() }))
 vi.mock('~/prisma/index', () => ({ prisma: {} }))
 vi.mock('~/lib/redis', () => ({
@@ -27,7 +33,10 @@ vi.mock('~/lib/redis', () => ({
   releaseKvLock: vi.fn()
 }))
 import { PUT as publicPut } from '~/app/api/patch/resource/route'
-import { PUT as adminPut } from '~/app/api/admin/resource/route'
+import {
+  GET as adminGet,
+  PUT as adminPut
+} from '~/app/api/admin/resource/route'
 import { LINK_HEALTH_ERRORS } from '~/constants/linkHealth'
 const valid = () => ({
   resourceId: 10,
@@ -65,6 +74,7 @@ beforeEach(() => {
   mocks.auth.mockResolvedValue({ uid: 7, role: 3 })
   mocks.update.mockResolvedValue({ linkChecks: [], links: [] })
   mocks.adminUpdate.mockResolvedValue({ linkChecks: [], links: [] })
+  mocks.adminGet.mockResolvedValue({ resources: [], total: 0 })
 })
 describe.each([
   { put: publicPut, service: mocks.update },
@@ -110,4 +120,53 @@ it('lets the publisher submit an unchanged protected slot for locked old-row per
   input.links[0].storage = 'touchgal'
   expect((await publicPut(req(input))).status).toBe(200)
   expect(mocks.update).toHaveBeenCalledWith(expect.any(Object), 7, 2)
+})
+
+describe('admin resource route authorization', () => {
+  it.each([
+    { label: 'unauthenticated', user: null, expected: '用户未登录' },
+    {
+      label: 'regular user',
+      user: { uid: 9, role: 1 },
+      expected: '本页面仅管理员可访问'
+    },
+    {
+      label: 'creator',
+      user: { uid: 9, role: 2 },
+      expected: '本页面仅管理员可访问'
+    }
+  ])('rejects $label on admin GET and PUT', async ({ user, expected }) => {
+    mocks.auth.mockResolvedValue(user)
+    const getReq = new NextRequest(
+      'https://example.test/api/admin/resource?page=1&limit=1&resourceId=10&rating=all'
+    )
+    const getRes = await adminGet(getReq)
+    expect(await getRes.json()).toBe(expected)
+    expect(mocks.adminGet).not.toHaveBeenCalled()
+
+    const putRes = await adminPut(req(valid()))
+    expect(await putRes.json()).toBe(expected)
+    expect(mocks.adminUpdate).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { label: 'admin', uid: 7, role: 3 },
+    { label: 'superadmin', uid: 1, role: 4 }
+  ])('allows $label on admin GET and PUT', async ({ uid, role }) => {
+    mocks.auth.mockResolvedValue({ uid, role })
+    const getReq = new NextRequest(
+      'https://example.test/api/admin/resource?page=1&limit=1&resourceId=10&rating=all'
+    )
+    const getRes = await adminGet(getReq)
+    expect(getRes.status).toBe(200)
+    expect(mocks.adminGet).toHaveBeenCalledWith(
+      expect.objectContaining({ resourceId: 10, rating: 'all' }),
+      expect.anything(),
+      { uid, role }
+    )
+
+    const putRes = await adminPut(req(valid()))
+    expect(putRes.status).toBe(200)
+    expect(mocks.adminUpdate).toHaveBeenCalledWith(expect.any(Object), uid)
+  })
 })

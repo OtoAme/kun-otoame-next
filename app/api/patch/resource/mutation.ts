@@ -91,11 +91,14 @@ export const runResourceMutation = async <T>(
 export const resourcePostCommit = async (
   operation: string,
   work: () => Promise<unknown>
-) => {
+): Promise<boolean> => {
   try {
-    await work()
+    // Some post-commit operations report failure without rejecting (cache
+    // invalidation aggregates acknowledgements from several independent layers).
+    return (await work()) !== false
   } catch {
     console.error('[Resource] Postcommit operation failed', { operation })
+    return false
   }
 }
 

@@ -167,12 +167,12 @@ export const purgeCloudflareCache = async (
 }
 
 export const purgePublicPageCache = async (paths: string[]) => {
-  await purgeCloudflareCache({ files: unique(paths.map(toPublicUrl)) })
+  return purgeCloudflareCache({ files: unique(paths.map(toPublicUrl)) })
 }
 
 export const purgePublicApiCache = async (paths: string[]) => {
   // The helper converts full URLs to hostname/path, covering all query variants.
-  await purgeCloudflareCache({
+  return purgeCloudflareCache({
     prefixes: unique(paths.map(toPublicUrl))
   })
 }

@@ -6,6 +6,7 @@ import type { AdminResource } from '~/types/api/admin'
 
 const mocks = vi.hoisted(() => ({
   put: vi.fn(),
+  toast: vi.fn(),
   success: vi.fn(),
   error: vi.fn()
 }))
@@ -15,7 +16,7 @@ vi.mock('~/utils/kunFetch', () => ({
   kunFetchPost: vi.fn()
 }))
 vi.mock('react-hot-toast', () => ({
-  default: Object.assign(vi.fn(), {
+  default: Object.assign(mocks.toast, {
     success: mocks.success,
     error: mocks.error
   })
@@ -255,5 +256,184 @@ describe('in-console resource editor', () => {
     expect(cancelled).toHaveBeenCalledTimes(1)
     await act(async () => button('确认放弃修改').click())
     expect(cancelled).toHaveBeenCalledTimes(2)
+  })
+
+  it('prevents duplicate submissions and disables inputs while a save is in flight', async () => {
+    let finish!: (value: unknown) => void
+    mocks.put.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    await render()
+    await type('[aria-label="资源名称"]', '并发测试')
+    const saveButton = button('保存修改')
+    await act(async () => {
+      saveButton.click()
+      saveButton.click()
+    })
+    expect(mocks.put).toHaveBeenCalledTimes(1)
+    expect(
+      (container.querySelector('[aria-label="资源名称"]') as HTMLInputElement)
+        .disabled
+    ).toBe(true)
+    expect(
+      (
+        container.querySelector(
+          '[aria-label="资源备注"]'
+        ) as HTMLTextAreaElement
+      ).disabled
+    ).toBe(true)
+    await act(async () => {
+      finish({ id: 5, links: [], linkChecks: [], cacheRefreshed: true })
+    })
+    expect(saved).toHaveBeenCalledTimes(1)
+  })
+
+  it('locks upload and link controls while a replacement snapshot is being read', async () => {
+    const item = resource()
+    item.links[0].storage = 's3'
+    await render({ resource: item, disabled: true })
+    const file = container.querySelector(
+      'input[type="file"]'
+    ) as HTMLInputElement
+    expect(file).not.toBeNull()
+    expect(file.disabled).toBe(true)
+    expect(button('添加链接').disabled).toBe(true)
+    expect(button('保存修改').disabled).toBe(true)
+    expect(
+      (container.querySelector('[aria-label="存储类型"]') as HTMLButtonElement)
+        .disabled
+    ).toBe(true)
+    await act(async () => button('保存修改').click())
+    expect(mocks.put).not.toHaveBeenCalled()
+    await act(async () => button('取消').click())
+    expect(cancelled).toHaveBeenCalledOnce()
+  })
+
+  it('reports post-commit cache refresh failures truthfully without asking to re-save', async () => {
+    mocks.put.mockResolvedValue({
+      id: 5,
+      links: [],
+      linkChecks: [],
+      cacheRefreshed: false
+    })
+    await render()
+    await type('[aria-label="资源名称"]', '缓存失败测试')
+    await act(async () => button('保存修改').click())
+    expect(saved).toHaveBeenCalledTimes(1)
+    expect(mocks.success).not.toHaveBeenCalled()
+    expect(mocks.toast).toHaveBeenCalledWith(
+      expect.stringContaining('页面缓存刷新失败')
+    )
+  })
+
+  it('keeps draft and warns of unknown result on network failure', async () => {
+    mocks.put.mockRejectedValue(new Error('timeout'))
+    await render()
+    await type('[aria-label="资源名称"]', '断网草稿')
+    await act(async () => button('保存修改').click())
+    expect(saved).not.toHaveBeenCalled()
+    expect(container.textContent).toContain('保存结果未知')
+    expect(
+      (container.querySelector('[aria-label="资源名称"]') as HTMLInputElement)
+        .value
+    ).toBe('断网草稿')
+  })
+
+  it('supports adding and removing links while preserving existing IDs and last-link floor', async () => {
+    mocks.put.mockResolvedValue({ id: 5, links: [], linkChecks: [] })
+    const multi = resource()
+    multi.baseLinks = [
+      { id: 11, version: 3 },
+      { id: 12, version: 5 }
+    ]
+    multi.links = [
+      multi.links[0],
+      {
+        ...multi.links[0],
+        id: 12,
+        sortOrder: 1,
+        content: 'https://example.test/b',
+        code: 'wxyz'
+      }
+    ]
+    await render({ resource: multi })
+    // Add a 3rd link
+    await act(async () => button('添加链接').click())
+    expect(
+      container.querySelectorAll('section[aria-label^="链接 #"]')
+    ).toHaveLength(3)
+    const link3Content = container.querySelector(
+      '#workspace-link-2-content'
+    ) as HTMLInputElement
+    const link3Size = container.querySelector(
+      '#workspace-link-2-size'
+    ) as HTMLInputElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        dom.window.HTMLInputElement.prototype,
+        'value'
+      )!.set!.call(link3Content, 'https://example.test/c')
+      link3Content.dispatchEvent(
+        new dom.window.Event('input', { bubbles: true })
+      )
+      Object.getOwnPropertyDescriptor(
+        dom.window.HTMLInputElement.prototype,
+        'value'
+      )!.set!.call(link3Size, '500 MB')
+      link3Size.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    })
+    // Remove link #1 (id 11), keeping id 12 and new link
+    await act(async () => {
+      ;(
+        container.querySelector(
+          '[aria-label="移除链接 #1"]'
+        ) as HTMLButtonElement
+      ).click()
+    })
+    expect(
+      container.querySelectorAll('section[aria-label^="链接 #"]')
+    ).toHaveLength(2)
+    await act(async () => button('保存修改').click())
+    expect(mocks.put).toHaveBeenCalledWith(
+      '/admin/resource',
+      expect.objectContaining({
+        baseLinks: [
+          { id: 11, version: 3 },
+          { id: 12, version: 5 }
+        ],
+        links: [
+          expect.objectContaining({
+            id: 12,
+            content: 'https://example.test/b'
+          }),
+          expect.objectContaining({
+            content: 'https://example.test/c',
+            size: '500 MB'
+          })
+        ]
+      })
+    )
+    expect(mocks.put.mock.calls[0][1].links[1].id).toBeUndefined()
+  })
+
+  it('ignores a late save response after unmount', async () => {
+    let finish!: (value: unknown) => void
+    mocks.put.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    await render()
+    await type('[aria-label="资源名称"]', '卸载前提交')
+    await act(async () => button('保存修改').click())
+    await act(async () => root.unmount())
+    await act(async () => {
+      finish({ id: 5, links: [], linkChecks: [] })
+    })
+    expect(saved).not.toHaveBeenCalled()
   })
 })

@@ -8,6 +8,7 @@ export const safeRevalidatePath = (
 ) => {
   try {
     revalidatePath(originalPath, type)
+    return true
   } catch (error) {
     if (process.env.NODE_ENV !== 'test') {
       console.warn(
@@ -15,5 +16,6 @@ export const safeRevalidatePath = (
         error instanceof Error ? error.message : error
       )
     }
+    return false
   }
 }

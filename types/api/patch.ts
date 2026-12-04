@@ -241,6 +241,8 @@ export interface PatchResourceHealth
 
 /** Saving is committed before these checks; failed checks never undo it. */
 export interface PatchResourceStableUpdateResponse extends PatchResourceHealth {
+  /** Whether post-commit page/list cache invalidation succeeded. */
+  cacheRefreshed?: boolean
   linkChecks: (
     | {
         linkId: number
