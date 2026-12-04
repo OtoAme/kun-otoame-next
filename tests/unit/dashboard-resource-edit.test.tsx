@@ -139,7 +139,9 @@ describe('in-console resource editor', () => {
     vi.unstubAllGlobals()
   })
 
-  const render = async () =>
+  const render = async (
+    props: Partial<React.ComponentProps<typeof ResourceEditForm>> = {}
+  ) =>
     act(async () =>
       root.render(
         <ResourceEditForm
@@ -148,6 +150,7 @@ describe('in-console resource editor', () => {
           reviewerRole={3}
           onSaved={saved}
           onCancel={cancelled}
+          {...props}
         />
       )
     )
@@ -172,6 +175,23 @@ describe('in-console resource editor', () => {
     expect(button('保存修改').disabled).toBe(true)
     await type('[aria-label="资源名称"]', '新名称')
     expect(button('保存修改').disabled).toBe(false)
+  })
+
+  it('focuses the requested link and explains saving without review wording', async () => {
+    await render({
+      focusLinkId: 11,
+      saveHint: '保存后返回资源盘链接失效列表'
+    })
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('链接 #1')
+    expect(container.textContent).toContain('保存后返回资源盘链接失效列表')
+    expect(container.textContent).not.toContain('保存后仍待审核')
+    expect(
+      (
+        container.querySelector(
+          '[aria-label="移除链接 #1"]'
+        ) as HTMLButtonElement
+      ).disabled
+    ).toBe(true)
   })
 
   it('saves through the admin resource route with the captured link versions', async () => {

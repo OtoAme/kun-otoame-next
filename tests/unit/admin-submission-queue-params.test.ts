@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildAdminSubmissionQueueUrl,
-  parseAdminSubmissionSearchParams,
-  resolveAdminSubmissionQueuePage
+  parseAdminSubmissionSearchParams
 } from '~/components/admin/submission/queueParams'
+import { resolveQueuePage as resolveAdminSubmissionQueuePage } from '~/utils/pagination'
 import { PATCH_SUBMISSION_STATUSES } from '~/types/api/patchSubmission'
 
 const parseUrl = (url: string) => {

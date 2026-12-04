@@ -6,7 +6,7 @@ import toast from 'react-hot-toast'
 
 import { kunFetchGet } from '~/utils/kunFetch'
 import type { AdminSubmissionRow } from '~/app/api/admin/patch-submission/service'
-import { resolveAdminSubmissionQueuePage } from '~/components/admin/submission/queueParams'
+import { resolveQueuePage } from '~/utils/pagination'
 import {
   PATCH_SUBMISSION_LIST_PAGE_MAX,
   PATCH_SUBMISSION_LIST_QUERY_MAX_LENGTH
@@ -596,7 +596,7 @@ export function useInbox({ refreshCounts }: UseInboxOptions): UseInboxReturn {
   React.useEffect(() => {
     if (!historyMode) return
     if (!listState || listState.queryKey !== currentQueryKey) return
-    const resolvedPage = resolveAdminSubmissionQueuePage(
+    const resolvedPage = resolveQueuePage(
       submissionPage,
       listState.data.totals.submission,
       INBOX_HISTORY_LIMIT,

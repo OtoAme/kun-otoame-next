@@ -7,6 +7,8 @@ import {
   type PatchSubmissionStatus
 } from '~/types/api/patchSubmission'
 
+export { resolveQueuePage as resolveAdminSubmissionQueuePage } from '~/utils/pagination'
+
 /** The queue is a backlog first; every other status is opt-in. */
 export const ADMIN_SUBMISSION_QUEUE_DEFAULT_STATUS: PatchSubmissionStatus =
   'pending'
@@ -51,32 +53,6 @@ export const parseAdminSubmissionSearchParams = (searchParams: {
         ? page
         : 1
   }
-}
-
-/**
- * Where the reviewer should stand once the list has answered.
- *
- * Reviewing the last row of the last page shrinks the list under the page the
- * reviewer is standing on, and an out-of-range page reads as an empty status
- * rather than as a page that no longer exists. The total and the row count come
- * from two queries that do not share a transaction, so either signal may already
- * be stale: a total taken before a colleague reviewed the page's last row still
- * claims the page exists. A page past the first that came back empty therefore
- * steps back one page instead of trusting the total, which keeps every redirect
- * strictly decreasing and so bounded by the first page. An empty first page is a
- * status with no submissions, not a page to leave.
- */
-export const resolveAdminSubmissionQueuePage = (
-  page: number,
-  total: number,
-  limit: number,
-  rowsOnPage: number
-) => {
-  const lastPage = Math.max(1, Math.ceil(total / limit))
-
-  return rowsOnPage === 0 && page > 1
-    ? Math.min(lastPage, page - 1)
-    : Math.min(page, lastPage)
 }
 
 /** Defaults are left out, so the plain queue URL stays the plain queue URL. */

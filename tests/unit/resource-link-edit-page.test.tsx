@@ -8,9 +8,7 @@ const mocks = vi.hoisted(() => ({
   kunFetchGet: vi.fn(),
   kunFetchPost: vi.fn(),
   kunFetchPut: vi.fn(),
-  router: { push: vi.fn() },
-  params: { id: '7' },
-  searchParams: new URLSearchParams('linkId=21')
+  router: { push: vi.fn() }
 }))
 
 vi.mock('react-hot-toast', () => ({ default: mocks.toast }))
@@ -20,89 +18,32 @@ vi.mock('~/utils/kunFetch', () => ({
   kunFetchPut: mocks.kunFetchPut
 }))
 vi.mock('next/navigation', () => ({
-  useParams: () => mocks.params,
-  useSearchParams: () => mocks.searchParams,
   useRouter: () => mocks.router
 }))
-vi.mock('~/components/kun/Loading', () => ({
-  KunLoading: ({ hint }: { hint?: string }) => <div>{hint}</div>
+vi.mock('~/hooks/dashboard/use-mobile', () => ({
+  useIsMobile: () => false
 }))
-vi.mock('@heroui/button', () => ({
-  Button: ({
-    children,
-    onPress,
-    isDisabled,
-    isLoading
-  }: {
-    children?: React.ReactNode
-    onPress?: () => void
-    isDisabled?: boolean
-    isLoading?: boolean
-  }) => (
-    <button type="button" disabled={isDisabled || isLoading} onClick={onPress}>
-      {children}
-    </button>
+vi.mock('~/components/dashboard/ui/input', () => ({
+  Input: ({ onChange, ...props }: React.ComponentProps<'input'>) => (
+    <input
+      {...props}
+      onInput={onChange as React.FormEventHandler<HTMLInputElement>}
+    />
   )
 }))
-vi.mock('@heroui/react', () => ({
-  Modal: ({
-    isOpen,
-    children
-  }: {
-    isOpen: boolean
-    children?: React.ReactNode
-  }) => (isOpen ? <div role="dialog">{children}</div> : null),
-  ModalContent: ({ children }: { children?: React.ReactNode }) => (
-    <div>{children}</div>
-  ),
-  ModalHeader: ({ children }: { children?: React.ReactNode }) => (
-    <div>{children}</div>
-  ),
-  ModalBody: ({ children }: { children?: React.ReactNode }) => (
-    <div>{children}</div>
-  ),
-  ModalFooter: ({ children }: { children?: React.ReactNode }) => (
-    <div>{children}</div>
-  ),
-  Button: ({
-    children,
-    onPress,
-    isDisabled,
-    isLoading
-  }: {
-    children?: React.ReactNode
-    onPress?: () => void
-    isDisabled?: boolean
-    isLoading?: boolean
-  }) => (
-    <button type="button" disabled={isDisabled || isLoading} onClick={onPress}>
-      {children}
-    </button>
-  ),
-  useDisclosure: ({ defaultOpen = false } = {}) => {
-    const ReactLib = React
-    const [isOpen, setIsOpen] = ReactLib.useState(defaultOpen)
-    return {
-      isOpen,
-      onOpen: () => setIsOpen(true),
-      onClose: () => setIsOpen(false),
-      onOpenChange: setIsOpen
-    }
-  }
+vi.mock('~/components/dashboard/ui/textarea', () => ({
+  Textarea: ({ onChange, ...props }: React.ComponentProps<'textarea'>) => (
+    <textarea
+      {...props}
+      onInput={onChange as React.FormEventHandler<HTMLTextAreaElement>}
+    />
+  )
+}))
+vi.mock('~/components/dashboard/workspace/WorkspaceMultiSelect', () => ({
+  WorkspaceMultiSelect: ({ label }: { label: string }) => <span>{label}</span>
 }))
 
-// 编辑弹窗的子表单与本测试无关（其行为由 resource-edit-stable 等套件覆盖）
-vi.mock('~/components/patch/resource/publish/ResourceSectionSelect', () => ({
-  ResourceSectionSelect: () => <div />
-}))
-vi.mock('~/components/patch/resource/publish/ResourceLinksInput', () => ({
-  ResourceLinksInput: () => <div data-testid="links-input" />
-}))
-vi.mock('~/components/patch/resource/publish/ResourceDetailsForm', () => ({
-  ResourceDetailsForm: () => <div />
-}))
-
-import { ResourceLinkEditClient } from '~/components/admin/resource/ResourceLinkEditClient'
+import { ResourceLinkEditor } from '~/components/dashboard/resource/ResourceLinkEditor'
 import type { AdminResource } from '~/types/api/admin'
 
 globalThis.React = React
@@ -158,14 +99,12 @@ const adminResource = (): AdminResource =>
     user: { id: 3, name: 'Uploader', avatar: '', patchCount: 1, role: 1 }
   }) as unknown as AdminResource
 
-describe('legacy authorized link editor route (broken-link inbox)', () => {
+describe('dashboard authorized link editor (broken-link inbox)', () => {
   let root: Root | undefined
   let dom: JSDOM | undefined
 
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.params = { id: '7' }
-    mocks.searchParams = new URLSearchParams('linkId=21')
   })
 
   afterEach(() => {
@@ -173,6 +112,7 @@ describe('legacy authorized link editor route (broken-link inbox)', () => {
       root?.unmount()
     })
     root = undefined
+    dom?.window.close()
     dom = undefined
     vi.unstubAllGlobals()
   })
@@ -185,13 +125,24 @@ describe('legacy authorized link editor route (broken-link inbox)', () => {
       url: 'http://localhost'
     })
     vi.stubGlobal('window', dom.window)
+    vi.stubGlobal('self', dom.window)
+    vi.stubGlobal('navigator', dom.window.navigator)
+    vi.stubGlobal('HTMLElement', dom.window.HTMLElement)
+    vi.stubGlobal('HTMLFormElement', dom.window.HTMLFormElement)
     vi.stubGlobal('document', dom.window.document)
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     const { createRoot } = await import('react-dom/client')
     const container = dom.window.document.getElementById('root')!
     root = createRoot(container)
     await act(async () => {
-      root!.render(<ResourceLinkEditClient />)
+      root!.render(
+        <ResourceLinkEditor
+          resourceId={7}
+          focusLinkId={21}
+          reviewerId={34}
+          reviewerRole={3}
+        />
+      )
     })
     await act(async () => {})
     return container
@@ -201,6 +152,19 @@ describe('legacy authorized link editor route (broken-link inbox)', () => {
     [...container.querySelectorAll('button')].find((button) =>
       button.textContent?.includes(text)
     )
+
+  const changeName = async (container: HTMLElement) => {
+    const input = container.querySelector(
+      '[aria-label="资源名称"]'
+    ) as HTMLInputElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        dom!.window.HTMLInputElement.prototype,
+        'value'
+      )!.set!.call(input, '修改后的资源')
+      input.dispatchEvent(new dom!.window.Event('input', { bubbles: true }))
+    })
+  }
 
   it('hydrates the authorized DTO (incl. hidden resources) and saves with the full baseline, never touching download access', async () => {
     mocks.kunFetchGet.mockResolvedValue({
@@ -216,12 +180,16 @@ describe('legacy authorized link editor route (broken-link inbox)', () => {
     expect(mocks.kunFetchGet).toHaveBeenCalledWith('/admin/resource', {
       page: 1,
       limit: 1,
-      resourceId: 7
+      resourceId: 7,
+      rating: 'all'
     })
     // 绝不为编辑制造下载授权
     expect(mocks.kunFetchPost).not.toHaveBeenCalled()
-    expect(container.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(container.querySelector('[aria-label="资源名称"]')).not.toBeNull()
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('链接 #1')
+    expect(container.textContent).not.toContain('保存后仍待审核')
 
+    await changeName(container)
     await act(async () => {
       findButton(container, '保存')!.click()
     })
@@ -265,6 +233,7 @@ describe('legacy authorized link editor route (broken-link inbox)', () => {
     mocks.kunFetchPut.mockResolvedValue('该资源已被他人修改，请刷新后重试')
     const container = await mount()
 
+    await changeName(container)
     await act(async () => {
       findButton(container, '保存')!.click()
     })
@@ -273,7 +242,10 @@ describe('legacy authorized link editor route (broken-link inbox)', () => {
     expect(mocks.toast.error).toHaveBeenCalledWith(
       '该资源已被他人修改，请刷新后重试'
     )
-    expect(container.textContent).toContain('您的修改已保留')
+    expect(
+      (container.querySelector('[aria-label="资源名称"]') as HTMLInputElement)
+        .value
+    ).toBe('修改后的资源')
     expect(mocks.router.push).not.toHaveBeenCalled()
   })
 
@@ -281,7 +253,7 @@ describe('legacy authorized link editor route (broken-link inbox)', () => {
     mocks.kunFetchGet.mockResolvedValueOnce({ resources: [], total: 0 })
     let container = await mount()
     expect(container.textContent).toContain('该资源不存在或当前不可访问')
-    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(container.querySelector('[aria-label="资源名称"]')).toBeNull()
 
     act(() => {
       root?.unmount()
@@ -305,10 +277,61 @@ describe('legacy authorized link editor route (broken-link inbox)', () => {
     expect(mocks.kunFetchPost).not.toHaveBeenCalled()
   })
 
-  it('rejects an invalid route id before any request', async () => {
-    mocks.params = { id: 'abc' }
+  it('does not replace the current resource with an old read response', async () => {
+    let finish!: (value: unknown) => void
+    mocks.kunFetchGet.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
     const container = await mount()
-    expect(container.textContent).toContain('链接参数不正确')
-    expect(mocks.kunFetchGet).not.toHaveBeenCalled()
+    mocks.kunFetchGet.mockResolvedValueOnce({
+      resources: [{ ...adminResource(), id: 8, name: '另一份资源' }],
+      total: 1
+    })
+    await act(async () =>
+      root!.render(
+        <ResourceLinkEditor resourceId={8} reviewerId={34} reviewerRole={3} />
+      )
+    )
+    await act(async () => finish({ resources: [adminResource()], total: 1 }))
+    expect(
+      (container.querySelector('[aria-label="资源名称"]') as HTMLInputElement)
+        .value
+    ).toBe('另一份资源')
+    expect(mocks.kunFetchPost).not.toHaveBeenCalled()
+  })
+
+  it('keeps the editor open on an unknown save result', async () => {
+    mocks.kunFetchGet.mockResolvedValue({
+      resources: [adminResource()],
+      total: 1
+    })
+    mocks.kunFetchPut.mockResolvedValue({})
+    const container = await mount()
+    await changeName(container)
+    await act(async () => findButton(container, '保存')!.click())
+    expect(container.textContent).toContain('没有确认这次保存是否已经写入')
+    expect(mocks.router.push).not.toHaveBeenCalled()
+  })
+
+  it('retries a failed read and prevents removal of the last link', async () => {
+    mocks.kunFetchGet.mockRejectedValueOnce(new Error('offline'))
+    const container = await mount()
+    expect(container.textContent).toContain('网络错误')
+    mocks.kunFetchGet.mockResolvedValueOnce({
+      resources: [adminResource()],
+      total: 1
+    })
+    await act(async () => findButton(container, '重试')!.click())
+    expect(
+      (
+        container.querySelector(
+          '[aria-label="移除链接 #1"]'
+        ) as HTMLButtonElement
+      ).disabled
+    ).toBe(true)
+    expect(mocks.kunFetchPut).not.toHaveBeenCalled()
   })
 })

@@ -31,7 +31,7 @@ const brokenDurationText = (seconds: number | null): string => {
  */
 export function BrokenLinkInboxDetail({ item }: BrokenLinkInboxDetailProps) {
   const { link, actions } = item.payload
-  // 编辑走后端下发的唯一受权编辑路径（旧后台整表单、完整基点、定位到该链接）；
+  // 编辑走后端下发的控制台路径（整表单、完整基点、定位到该链接）；
   // 查看链接在前台资源页，同样定位到这条资源；无整条资源 DELETE。
   const editorHref = item.targetHref
   const resourceHref = `/${link.patch.uniqueId}?tab=resources&resourceSection=${link.resource.section}&resourceId=${link.resourceId}`

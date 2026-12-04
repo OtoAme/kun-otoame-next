@@ -27,7 +27,7 @@ const item = (remove: boolean): BrokenLinkInboxItem => ({
   actor: null,
   waitingFrom: '2026-10-08T00:00:00.000Z',
   waitingSeconds: 86400,
-  targetHref: '/admin/resource/link/7?linkId=21',
+  targetHref: '/dashboard/resource/link/7?linkId=21',
   badges: ['已失效'],
   readOnly: false,
   payload: {
@@ -110,7 +110,7 @@ describe('BrokenLinkInboxDetail (broken-link inbox)', () => {
     // 补链与移除在同一个受权编辑路径里完成（资源 id+链接 id 定位）
     const editLinks = [
       ...container.querySelectorAll(
-        'a[href="/admin/resource/link/7?linkId=21"]'
+        'a[href="/dashboard/resource/link/7?linkId=21"]'
       )
     ]
     expect(editLinks.map((link) => link.textContent)).toEqual(['编辑链接'])
@@ -132,7 +132,7 @@ describe('BrokenLinkInboxDetail (broken-link inbox)', () => {
     expect(text).toContain('最后一条链接，只能改地址，不能删除')
     const links = [
       ...container.querySelectorAll(
-        'a[href="/admin/resource/link/7?linkId=21"]'
+        'a[href="/dashboard/resource/link/7?linkId=21"]'
       )
     ]
     expect(links.length).toBe(1)

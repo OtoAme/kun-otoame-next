@@ -483,7 +483,7 @@ const brokenInboxItems = async (
     actor: null,
     waitingFrom: rows[index].health_changed_at!.toISOString(),
     waitingSeconds: link.brokenForSeconds ?? 0,
-    targetHref: `/admin/resource/link/${link.resourceId}?linkId=${link.linkId}`,
+    targetHref: `/dashboard/resource/link/${link.resourceId}?linkId=${link.linkId}`,
     badges: ['资源盘链接失效'],
     readOnly: false,
     payload: {

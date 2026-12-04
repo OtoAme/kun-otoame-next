@@ -79,6 +79,7 @@ it('shares pending selection between item/list/count and searches before truncat
     { uid: 9, role: 3 }
   )
   expect(list.items.map((item) => item.id)).toEqual([2])
+  expect(list.items[0].targetHref).toBe('/dashboard/resource/link/7?linkId=2')
   expect(list.totals['broken-link']).toBe(1)
   expect((await getAdminInboxCounts(9, now)).pending['broken-link']).toBe(1)
   db.patch_resource_link.findUnique.mockResolvedValue(row(2))
@@ -88,7 +89,10 @@ it('shares pending selection between item/list/count and searches before truncat
   })
   expect(item).toMatchObject({
     state: 'pending',
-    item: { payload: { actions: { relink: true, remove: true } } }
+    item: {
+      targetHref: '/dashboard/resource/link/7?linkId=2',
+      payload: { actions: { relink: true, remove: true } }
+    }
   })
   const safe = JSON.stringify(item)
   for (const secret of ['private-2', 'secret-code', 'secret-password'])

@@ -118,10 +118,8 @@ const isDefiniteSave = (
 }
 
 /**
- * In-console editor for a pending resource. It writes through the admin
- * resource update (the same route the legacy review page uses), so link
- * version checks, the uploader notification and the audit log are unchanged.
- * Saving does not change the review status; approval stays a separate step.
+ * Shared console editor. The admin update preserves link version checks,
+ * uploader notifications and audit records. Saving keeps the resource status.
  */
 export function ResourceEditForm({
   resource,
@@ -130,15 +128,19 @@ export function ResourceEditForm({
   onSaved,
   onCancel,
   successMessage = '修改已保存，资源仍待审核',
+  saveHint = '保存后仍待审核，上传者会收到修改通知',
+  focusLinkId,
   isPhone = false
 }: {
   isPhone?: boolean
+  focusLinkId?: number
   resource: AdminResource
   reviewerId: number
   reviewerRole: number
   onSaved: () => void
   onCancel: () => void
   successMessage?: string
+  saveHint?: string
 }) {
   const [draft, setDraft] = useState<Draft>(() => draftFromResource(resource))
   const [initial] = useState(() =>
@@ -154,6 +156,16 @@ export function ResourceEditForm({
   // Set by a failed validation; the next render scrolls its message into view
   // because the field may sit below the visible part of the form.
   const scrollToError = useRef('')
+  const formRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (focusLinkId === undefined) return
+    const target = formRef.current?.querySelector<HTMLElement>(
+      `[data-resource-link-id="${focusLinkId}"]`
+    )
+    target?.scrollIntoView?.({ block: 'center' })
+    target?.focus({ preventScroll: true })
+  }, [focusLinkId])
 
   useEffect(() => {
     const path = scrollToError.current
@@ -240,6 +252,11 @@ export function ResourceEditForm({
         return
       }
       toast.success(successMessage)
+      if (response.linkChecks?.some((check) => check.outcome !== 'observed')) {
+        toast(
+          '保存成功；部分链接的自动检测未完成或结果已过期，状态将稍后更新。'
+        )
+      }
       onSaved()
     } catch {
       setError('网络错误，保存失败，请重试')
@@ -254,6 +271,7 @@ export function ResourceEditForm({
       user={{ id: reviewerId, name: '', role: reviewerRole }}
     >
       <div
+        ref={formRef}
         className={
           isPhone ? 'flex flex-col gap-3' : 'flex h-full min-h-0 flex-col gap-3'
         }
@@ -421,8 +439,10 @@ export function ResourceEditForm({
             {draft.links.map((link, index) => (
               <section
                 key={link.key}
+                data-resource-link-id={link.id}
+                tabIndex={-1}
                 aria-label={`链接 #${index + 1}`}
-                className="grid min-w-0 gap-2 rounded-md border p-3"
+                className="grid min-w-0 gap-2 rounded-md border p-3 focus:outline-2 focus:outline-ring"
               >
                 <div className="flex items-center justify-between gap-2">
                   <h4 className="text-sm font-medium">链接 #{index + 1}</h4>
@@ -534,8 +554,8 @@ export function ResourceEditForm({
           >
             {confirmDiscard ? '确认放弃修改' : '取消'}
           </Button>
-          <span className="ml-auto text-xs text-muted-foreground">
-            保存后仍待审核，上传者会收到修改通知
+          <span className="ml-auto min-w-0 text-xs text-muted-foreground">
+            {saveHint}
           </span>
         </div>
       </div>
