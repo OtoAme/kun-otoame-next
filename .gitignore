@@ -20,18 +20,53 @@
 
 # misc
 .DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
 *.pem
 
-# local editor configuration
+# local editor configuration & swap files
 /.vscode/
+/.idea/
+/.fleet/
+/.zed/
+*.sublime-workspace
+*.sublime-project
+*.swp
+*.swo
+*.swn
+.*.sw[a-z]
+*~
+*.un~
 
-# debug
+# logs, runtime pids & build caches
+.pnpm-debug.log*
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+*.log
+nohup.out
+*.pid
+*.seed
+*.pid.lock
+.eslintcache
+/.turbo/
 
-# local env files
-.env*.local
+# merge / temporary backup artifacts
+*.orig
+*.rej
+*.bak
+*.tmp
+*.temp
+
+# env files (keep tracked *.example templates)
+.env
+.env.*
+!.env.example
+!.env.*.example
 
 # vercel
 .vercel
@@ -39,10 +74,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
-
-# env
-.env
-.env.production
 
 # uploads
 /uploads
@@ -79,5 +110,6 @@ prisma/generated
 # obsidian
 docs/.obsidian
 
-# local rules
+# local rules & agent settings
 .local/
+.claude/settings.local.json
