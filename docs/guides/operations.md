@@ -74,6 +74,7 @@ pnpm prisma:deploy-safe
 | 通用兼容结构 | [预检](../../migration/production-schema-preflight-2026-05-03.sql)、[同步](../../migration/production-schema-sync-2026-05-03.sql)，完成后重跑预检。 |
 | 私聊列表隐藏 | [预检](../../migration/production-conversation-hidden-preflight-2026-07-01.sql)、[同步](../../migration/production-conversation-hidden-sync-2026-07-01.sql)，复检列定义，不删除历史。 |
 | Steam 软重复 | [预检](../../migration/production-steam-id-soft-duplicate-preflight-2026-07-09.sql)、[同步及内置复检](../../migration/production-steam-id-soft-duplicate-sync-2026-07-09.sql)，在显式事务外执行，确认旧唯一限制解除、普通索引有效；失败索引由加固同步识别恢复。 |
+| Bangumi 软重复 | [预检](../../migration/production-bangumi-id-soft-duplicate-preflight-2026-12-08.sql)、[同步及内置复检](../../migration/production-bangumi-id-soft-duplicate-sync-2026-12-08.sql)，在显式事务外执行；先建立并验证普通查询索引，再解除单列唯一限制，保留 Release ID、DLsite 和会社身份约束。 |
 | 资源访问缺基础表 | [预检](../../migration/production-resource-access-bootstrap-preflight-2026-07-12.sql)、[同步](../../migration/production-resource-access-bootstrap-sync-2026-07-12.sql)，复检后走下节授权迁移；不加入自动部署。 |
 | 私聊贴纸基础与管理 | 依次运行[基础预检](../../migration/production-private-chat-stickers-preflight-2026-08-14.sql)、[基础同步](../../migration/production-private-chat-stickers-sync-2026-08-14.sql)、[管理预检](../../migration/production-sticker-admin-preflight-2026-08-14.sql)、[管理同步](../../migration/production-sticker-admin-sync-2026-08-14.sql)。旧安装追加[结构对齐](../../migration/production-stickers-prisma-alignment-2026-08-15.sql)，复检重复内容、封面与外键；不处理发行日期索引。 |
 | 萌萌点账目 | [预检](../../migration/production-moemoepoint-ledger-preflight-2026-08-17.sql)、[同步](../../migration/production-moemoepoint-ledger-sync-2026-08-17.sql)，重跑预检确认结构与幂等初始账目；旧版不记账，不能有写流量时单独回退应用。 |
@@ -229,6 +230,10 @@ docker exec -i "$OTOAME_PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U "$OTOAME_PG_
 通过结构检查后只启动审核固定版本。旧有效授权最多可能延续 72 小时，新授权固定 24 小时。旧版重新写过旧格式后，下次必须重新排空并建立新快照，不能沿用旧参数。
 
 ### 投稿上线
+
+Bangumi 软重复版本上线前，在同一受控 shell 关闭命令跟踪、加载 `'<服务器受控运维环境脚本>'` 并取得已审核源码，再执行上表 Bangumi 预检。正常结束显示 `bangumi_id soft-duplicate preflight OK`，数量为当前条目数、已填写编号数及不同编号数，重复分组是允许共用的现状，不能将历史样本数量作为生产预期。预检通过后停止全部相关旧写入并确认备份完成，再执行同步与预检复查，随后按默认 `pnpm deploy:pull` 发布并核对抓取、提交、审核和编辑。
+
+同步正常结束显示 `bangumi_id soft-duplicate sync OK`，表示普通索引有效且 Bangumi 唯一限制已解除；重复执行保留条目内容，定义相同但中断留下的无效普通索引会重建。同名对象不兼容、未知约束或外键依赖、锁等待超过 5 秒及任何非零退出时停止后续发布，核对实际中断状态后再重跑。产生重复编号后，不能直接重建旧唯一限制或恢复不兼容的旧写入版本；保留备份并按恢复边界前向修复。
 
 发行版本预检出现任何大小写重复组时停止人工裁决，不自动合并。唯一同步使用并发索引，不外包事务。投稿预检分别处理主表和画廊缺失，首次缺表可跳过对应行检查；已有不兼容类型、状态或约束须先解决。
 
