@@ -54,7 +54,7 @@ describe('patch submission payload codec', () => {
     ).toEqual(expect.objectContaining({ success: false }))
     expect(decodePatchSubmissionPayload(payload, { complete: true })).toEqual({
       success: true,
-      data: payload
+      data: { ...payload, duplicateConfirmedKey: '' }
     })
   })
 })

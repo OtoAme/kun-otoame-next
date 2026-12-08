@@ -133,6 +133,10 @@ export const PublishButton = ({ setErrors, className }: Props) => {
         formDataToSend.append('bannerOriginal', localeOriginalBannerBlob)
       }
       formDataToSend.append('name', data.name)
+      formDataToSend.append(
+        'duplicateConfirmedKey',
+        data.duplicateConfirmedKey ?? ''
+      )
       formDataToSend.append('vndbId', data.vndbId)
       formDataToSend.append('vndbRelationId', data.vndbRelationId ?? '')
       formDataToSend.append('bangumiId', data.bangumiId)

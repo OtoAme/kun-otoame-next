@@ -4,6 +4,10 @@ import { Button, Input } from '@heroui/react'
 import toast from 'react-hot-toast'
 import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { fetchVNDBDetails } from '~/utils/vndb'
+import { checkSoftDuplicateFetch } from '~/hooks/useSoftDuplicateConfirmation'
+import { useExternalDataRequest } from '~/hooks/useExternalDataRequest'
+import type { SoftExternalIds } from '~/utils/softExternalIds'
+import type { VndbDetailsResponse } from '~/types/api/externalCompanyData'
 import {
   normalizeVndbRelationIdInput,
   parseVndbRelationIdInput
@@ -24,21 +28,30 @@ interface Props<T extends PatchFormDataShape> {
   errors?: string
   data: T
   setData: PatchFormDataSetter<T>
-  enableDuplicateCheck?: boolean
   excludeId?: number
   isReadOnly?: boolean
+  beforeExternalFetch?: (input: SoftExternalIds) => Promise<boolean>
+  fetchDetails?: (
+    id: string,
+    relationId?: string
+  ) => Promise<VndbDetailsResponse | string>
+  onExternalFetched?: (source: 'vndb', id?: string, relationId?: string) => void
 }
 
 export const VNDBRelationInput = <T extends PatchFormDataShape>({
   errors,
   data,
   setData,
-  enableDuplicateCheck = true,
   excludeId,
+  beforeExternalFetch,
+  fetchDetails = fetchVNDBDetails,
+  onExternalFetched,
   isReadOnly = false
 }: Props<T>) => {
+  const beginRequest = useExternalDataRequest(data, excludeId)
   const handleFetchRelation = async () => {
     if (isReadOnly) return
+    let isCurrent = beginRequest()
 
     const rawInput = normalizeVndbRelationIdInput(data.vndbRelationId ?? '')
     if (!rawInput) {
@@ -54,6 +67,27 @@ export const VNDBRelationInput = <T extends PatchFormDataShape>({
 
     try {
       toast('正在获取 Release 数据...')
+      // A release remains hard-unique, including in the rewrite editor.
+      const duplicate = await kunFetchGet<
+        KunResponse<{ uniqueId?: string; matchedFields?: string[] }>
+      >('/edit/duplicate', {
+        vndbRelationId: normalized,
+        ...(excludeId ? { excludeId: String(excludeId) } : {})
+      })
+      if (!isCurrent()) return
+      if (typeof duplicate === 'string') {
+        toast.error(duplicate)
+        return
+      }
+      if (
+        duplicate.uniqueId &&
+        duplicate.matchedFields?.includes('vndbRelationId')
+      ) {
+        toast.error(
+          `该 Release ID 已存在 (游戏 ID: ${duplicate.uniqueId}), Release ID 不可重复`
+        )
+        return
+      }
       const relationResult = await kunFetchPost<KunResponse<RelationResponse>>(
         '/edit/vndb/relation',
         {
@@ -71,39 +105,43 @@ export const VNDBRelationInput = <T extends PatchFormDataShape>({
         titles: relationTitles,
         released: relationReleased
       } = relationResult
+      if (!isCurrent()) return
 
-      if (enableDuplicateCheck) {
-        // Only check vndbRelationId uniqueness (strict, cannot repeat)
-        const duplicateResult = await kunFetchGet<
-          KunResponse<{ uniqueId: string; matchedFields?: string[] }>
-        >('/edit/duplicate', {
-          vndbRelationId: normalized,
-          ...(excludeId ? { excludeId: String(excludeId) } : {})
-        })
-
-        if (typeof duplicateResult === 'string') {
-          toast.error(duplicateResult)
-          return
-        }
-
-        if (
-          duplicateResult?.uniqueId &&
-          duplicateResult.matchedFields?.includes('vndbRelationId')
-        ) {
-          toast.error(
-            `该 Release ID 已存在 (游戏 ID: ${duplicateResult.uniqueId}), Release ID 不可重复`
-          )
-          return
-        }
+      const nextIds = { ...data, vndbId, vndbRelationId: normalized }
+      // Only the IDs are staged before acknowledgement; metadata is untouched.
+      // The parent guard can now display matches for the newly resolved work.
+      if (vndbId !== data.vndbId || normalized !== data.vndbRelationId) {
+        setData((current) => ({
+          ...current,
+          vndbId,
+          vndbRelationId: normalized
+        }))
+      }
+      isCurrent = beginRequest(nextIds)
+      const allowed = await (beforeExternalFetch
+        ? beforeExternalFetch(nextIds)
+        : checkSoftDuplicateFetch(nextIds, excludeId))
+      if (!isCurrent()) return
+      if (!allowed) {
+        toast.error(
+          '该 Release 关联的 VNDB ID 已有收录条目，请先在下方核对并勾选确认后再次点击获取'
+        )
+        return
       }
 
       toast('正在同步 VNDB 数据...')
+      const details = await fetchDetails(vndbId, normalized)
+      if (!isCurrent()) return
+      if (typeof details === 'string') {
+        toast.error(details)
+        return
+      }
       const {
         titles: vnTitles,
         released: vnReleased,
         tags,
         developers
-      } = await fetchVNDBDetails(vndbId)
+      } = details
 
       // Relation titles should be added to existing aliases (including those
       // previously fetched via VNDB ID), and relation release date should
@@ -129,9 +167,11 @@ export const VNDBRelationInput = <T extends PatchFormDataShape>({
           vndbDevelopers: developers
         }
       })
+      onExternalFetched?.('vndb', vndbId, normalized)
 
       toast.success('已获取 Release 数据! 并完成 VNDB 同步')
     } catch (error) {
+      if (!isCurrent()) return
       console.error(error)
       if (
         error instanceof Error &&

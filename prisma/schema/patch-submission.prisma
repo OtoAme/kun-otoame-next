@@ -26,9 +26,9 @@ model patch_submission {
   external_fetched_at DateTime?
 
   /// Duplicated out of the payload so the review queue can search without
-  /// reading every JSON blob. The unique external ids stay non-unique here on
-  /// purpose: two users may have pending submissions for the same game, and the
-  /// conflict is settled at approval time.
+  /// reading every JSON blob. VNDB works, Bangumi and Steam may be shared by
+  /// published entries after acknowledgement. Release IDs and legacy DLsite
+  /// codes remain unique only in patch, with conflicts settled at approval.
   name             String  @db.VarChar(1007)
   vndb_id          String? @db.VarChar(107)
   vndb_relation_id String? @db.VarChar(107)

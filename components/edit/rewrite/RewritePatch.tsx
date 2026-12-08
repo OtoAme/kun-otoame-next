@@ -1,7 +1,18 @@
 'use client'
 
 import { useState } from 'react'
-import { Button, Card, CardBody, CardHeader, Input } from '@heroui/react'
+import {
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  Input,
+  Modal,
+  ModalContent,
+  ModalHeader,
+  ModalBody,
+  ModalFooter
+} from '@heroui/react'
 import { useRewritePatchStore } from '~/store/rewriteStore'
 import { KunDualEditorProvider } from '~/components/kun/milkdown/DualEditorProvider'
 import toast from 'react-hot-toast'
@@ -24,6 +35,10 @@ import { VNDBRelationInput } from '../create/VNDBRelationInput'
 import { applySteamOfficialUrlFallback } from '~/utils/externalIds'
 import { uploadGalleryItems } from '../utils/galleryUploadBatch'
 import { showEditPostCommitWarnings } from '../utils/showEditPostCommitWarnings'
+import { useSoftDuplicateConfirmation } from '~/hooks/useSoftDuplicateConfirmation'
+import { buildSoftExternalIdSignature } from '~/utils/softExternalIds'
+import { ExternalIdConfirmation } from '../components/ExternalIdConfirmation'
+import { ExternalDataResidualWarning } from '../components/ExternalDataResidualWarning'
 // import { DLSiteInput } from '../create/DLSiteInput'
 import type {
   RewriteNewGalleryImage,
@@ -35,6 +50,7 @@ export const RewritePatch = () => {
   const router = useRouter()
   const {
     data,
+    initialData,
     setData,
     newImages,
     setNewImages,
@@ -47,6 +63,34 @@ export const RewritePatch = () => {
   const [errors, setErrors] = useState<
     Partial<Record<keyof RewritePatchData, string>>
   >({})
+  const [restoreOpen, setRestoreOpen] = useState(false)
+  const [resetKey, setResetKey] = useState(0)
+  const confirmation = useSoftDuplicateConfirmation(
+    data,
+    (isDuplicate, duplicateConfirmedKey) =>
+      setData((current) => ({
+        ...current,
+        isDuplicate,
+        duplicateConfirmedKey
+      })),
+    {
+      excludeId: data.id,
+      initialConfirmedKey: buildSoftExternalIdSignature(initialData)
+    }
+  )
+  const markFetched = (
+    source: 'vndb' | 'bangumi' | 'steam',
+    id?: string,
+    relationId?: string
+  ) =>
+    setData((current) => ({
+      ...current,
+      fetchedExternalIds: {
+        ...current.fetchedExternalIds,
+        [`${source}Id`]: id ?? current[`${source}Id`],
+        ...(relationId ? { vndbRelationId: relationId } : {})
+      }
+    }))
   const hasFailedGalleryUploads = newImages.some(
     (img) => img.uploadStatus === 'failed'
   )
@@ -140,6 +184,7 @@ export const RewritePatch = () => {
     if (data.released) formData.append('released', data.released)
     if (officialUrl) formData.append('officialUrl', officialUrl)
     formData.append('isDuplicate', String(data.isDuplicate))
+    formData.append('duplicateConfirmedKey', data.duplicateConfirmedKey ?? '')
 
     data.alias.forEach((a) => formData.append('alias', a))
     data.tag.forEach((t) => formData.append('tag', t))
@@ -282,41 +327,81 @@ export const RewritePatch = () => {
         </CardHeader>
         <CardBody className="mt-4 space-y-12">
           <VNDBInput
+            key={`vndb-${resetKey}`}
             data={data}
             setData={setData}
             errors={errors.vndbId}
-            isDuplicate={data.isDuplicate}
             excludeId={data.id}
-            onDuplicateChange={(value) =>
-              setData({ ...data, isDuplicate: value })
-            }
+            beforeExternalFetch={confirmation.beforeFetch}
+            onExternalFetched={markFetched}
           />
           <VNDBRelationInput
+            key={`release-${resetKey}`}
             data={data}
             setData={setData}
             errors={errors.vndbRelationId}
-            enableDuplicateCheck={false}
             excludeId={data.id}
+            beforeExternalFetch={confirmation.beforeFetch}
+            onExternalFetched={markFetched}
           />
           <BangumiInput
+            key={`bangumi-${resetKey}`}
             data={data}
             setData={setData}
             errors={errors.bangumiId}
             excludeId={data.id}
+            beforeExternalFetch={confirmation.beforeFetch}
+            onExternalFetched={markFetched}
           />
           <SteamInput
+            key={`steam-${resetKey}`}
             data={data}
             setData={setData}
             errors={errors.steamId}
             excludeId={data.id}
+            beforeExternalFetch={confirmation.beforeFetch}
+            onExternalFetched={markFetched}
           />
+          <ExternalIdConfirmation
+            result={confirmation.result}
+            error={confirmation.error}
+            confirmed={confirmation.confirmed}
+            onChange={confirmation.setConfirmed}
+            disabled={rewriting}
+          />
+          <ExternalDataResidualWarning
+            data={data}
+            forceShow={
+              buildSoftExternalIdSignature(data) !==
+                buildSoftExternalIdSignature(initialData) ||
+              data.vndbRelationId !== initialData.vndbRelationId
+            }
+            fetched={{
+              vndbId: initialData.vndbId,
+              vndbRelationId: initialData.vndbRelationId,
+              bangumiId: initialData.bangumiId,
+              steamId: initialData.steamId,
+              ...data.fetchedExternalIds
+            }}
+          >
+            <Button
+              variant="flat"
+              isDisabled={
+                rewriting ||
+                newImages.some((image) => image.uploadStatus === 'uploading')
+              }
+              onPress={() => setRestoreOpen(true)}
+            >
+              恢复为当前线上内容
+            </Button>
+          </ExternalDataResidualWarning>
           <GameNameInput
             name={data.name}
             onChange={(name) => setData({ ...data, name })}
             error={errors.name}
           />
 
-          <RewriteBanner />
+          <RewriteBanner key={`banner-${resetKey}`} />
 
           <div className="space-y-2">
             <h2 className="text-xl">游戏介绍 (可选)</h2>
@@ -331,7 +416,7 @@ export const RewritePatch = () => {
             />
           </div>
 
-          <RewriteGalleryInput />
+          <RewriteGalleryInput key={`gallery-${resetKey}`} />
 
           <AliasManager
             aliasList={data.alias}
@@ -399,6 +484,37 @@ export const RewritePatch = () => {
           </Button>
         </CardBody>
       </Card>
+      <Modal isOpen={restoreOpen} onClose={() => setRestoreOpen(false)}>
+        <ModalContent>
+          <ModalHeader>恢复为当前线上内容</ModalHeader>
+          <ModalBody>
+            <p>
+              确认放弃本次编辑，恢复初始载入的线上内容，并清除尚未提交的新封面、新截图和外部资料吗？线上条目不会因此修改。
+            </p>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="light" onPress={() => setRestoreOpen(false)}>
+              取消
+            </Button>
+            <Button
+              color="danger"
+              isDisabled={
+                rewriting ||
+                newImages.some((image) => image.uploadStatus === 'uploading')
+              }
+              onPress={() => {
+                setData(initialData)
+                clearUploadState()
+                setErrors({})
+                setResetKey((key) => key + 1)
+                setRestoreOpen(false)
+              }}
+            >
+              确认恢复
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
     </form>
   )
 }

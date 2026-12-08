@@ -25,10 +25,11 @@ export interface SubmissionBannerHandle {
 
 interface Props {
   editable: boolean
+  onUploadingChange?: (uploading: boolean) => void
 }
 
 export const SubmissionBannerInput = forwardRef<SubmissionBannerHandle, Props>(
-  function SubmissionBannerInput({ editable }, ref) {
+  function SubmissionBannerInput({ editable, onUploadingChange }, ref) {
     const { submissionId, bannerUrl, setBannerUrl } = usePatchSubmissionStore()
     const [cropped, setCropped] = useState<File | null>(null)
     const [original, setOriginal] = useState<File | null>(null)
@@ -67,6 +68,7 @@ export const SubmissionBannerInput = forwardRef<SubmissionBannerHandle, Props>(
       }
 
       setUploading(true)
+      onUploadingChange?.(true)
       const formData = new FormData()
       formData.set('kind', 'banner')
       formData.set('submissionId', String(submissionId))
@@ -76,10 +78,7 @@ export const SubmissionBannerInput = forwardRef<SubmissionBannerHandle, Props>(
       try {
         const response = await kunFetchFormData<
           string | { bannerKey: string; bannerUrl: string | null }
-        >(
-          '/patch-submission/asset',
-          formData
-        )
+        >('/patch-submission/asset', formData)
         if (typeof response === 'string') {
           toast.error(response)
           return false
@@ -95,6 +94,7 @@ export const SubmissionBannerInput = forwardRef<SubmissionBannerHandle, Props>(
         return false
       } finally {
         setUploading(false)
+        onUploadingChange?.(false)
       }
     }
 

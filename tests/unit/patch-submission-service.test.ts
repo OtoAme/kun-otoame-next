@@ -99,6 +99,42 @@ beforeEach(() => {
   process.env.KUN_VISUAL_NOVEL_IMAGE_BED_URL = 'https://published.example.test'
 })
 
+describe('safe fetched external ID summary', () => {
+  it('restores the fetched work, release, subject and shop IDs without exposing company snapshots', async () => {
+    prismaMocks.patch_submission.findFirst.mockResolvedValue({
+      ...row('draft'),
+      company_candidates: {
+        vndb: {
+          lookupId: 'v123',
+          releaseLookupId: 'r1',
+          fetchedAt: '2026-12-08T00:00:00.000Z',
+          candidates: []
+        },
+        bangumi: {
+          lookupId: '42',
+          fetchedAt: '2026-12-08T00:00:00.000Z',
+          candidates: []
+        },
+        steam: {
+          lookupId: '20',
+          fetchedAt: '2026-12-08T00:00:00.000Z',
+          candidates: []
+        }
+      }
+    })
+    const result = await getPatchSubmission(1, 2)
+    expect(result).toMatchObject({
+      fetchedExternalIds: {
+        vndbId: 'v123',
+        vndbRelationId: 'r1',
+        bangumiId: '42',
+        steamId: '20'
+      }
+    })
+    expect(result).not.toHaveProperty('company_candidates')
+  })
+})
+
 describe('patch submission gallery read order', () => {
   const stableOrderBy = [{ display_order: 'asc' }, { id: 'asc' }]
 

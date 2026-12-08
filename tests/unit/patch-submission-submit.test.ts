@@ -5,7 +5,7 @@ const prismaMocks = vi.hoisted(() => ({
     findFirst: vi.fn(),
     updateMany: vi.fn()
   },
-  patch: { findFirst: vi.fn() },
+  patch: { findFirst: vi.fn(), findMany: vi.fn() },
   user: { findMany: vi.fn() }
 }))
 vi.mock('~/prisma/index', () => ({ prisma: prismaMocks }))
@@ -28,6 +28,7 @@ import {
   submitPatchSubmission,
   withdrawPatchSubmission
 } from '~/app/api/patch-submission/submit'
+import { buildSoftExternalIdSignature } from '~/utils/softExternalIds'
 
 const payload = {
   name: 'Notification game',
@@ -54,10 +55,61 @@ const payload = {
   isDuplicate: false
 }
 
+describe('shared external ID confirmation and submit revision', () => {
+  it.each(['bangumiId', 'steamId'] as const)(
+    'accepts %s shared with another entry after signature confirmation without checking own drafts',
+    async (field) => {
+      const content = {
+        ...payload,
+        [field]: '42',
+        isDuplicate: true,
+        duplicateConfirmedKey: ''
+      }
+      content.duplicateConfirmedKey = buildSoftExternalIdSignature(content)
+      prismaMocks.patch_submission.findFirst.mockResolvedValue({
+        status: 'draft',
+        revision: 7,
+        patch_id: 8,
+        payload: content,
+        banner_key: 'cover',
+        gallery: [],
+        user: { name: 'Author' }
+      })
+      prismaMocks.patch.findMany.mockResolvedValue([
+        { id: 3, unique_id: 'shared01', name: 'Shared' }
+      ])
+      await expect(submitPatchSubmission(1, 2)).resolves.toEqual({})
+      expect(prismaMocks.patch_submission.findFirst).toHaveBeenCalledOnce()
+      expect(prismaMocks.patch_submission.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: 1,
+            user_id: 2,
+            revision: 7,
+            status: { in: ['draft', 'changes_requested'] }
+          }
+        })
+      )
+      expect(prismaMocks.patch.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ id: { not: 8 } })
+        })
+      )
+    }
+  )
+  it('does not freeze a payload modified after its duplicate checks', async () => {
+    prismaMocks.patch_submission.updateMany.mockResolvedValue({ count: 0 })
+    await expect(submitPatchSubmission(1, 2)).resolves.toContain('内容已变化')
+    expect(createMessageMock).not.toHaveBeenCalled()
+  })
+})
+
 beforeEach(() => {
   vi.clearAllMocks()
+  prismaMocks.patch.findMany.mockResolvedValue([])
   prismaMocks.patch_submission.findFirst.mockResolvedValue({
     status: 'draft',
+    revision: 2,
     payload,
     banner_key: 'patch-submission/1/banner/banner.avif',
     gallery: [],
@@ -200,15 +252,19 @@ describe('patch submission VNDB duplicate confirmation', () => {
 
   it('blocks an unconfirmed submission whose VNDB ID is already published', async () => {
     withVndbId(false)
-    prismaMocks.patch.findFirst.mockResolvedValue({ unique_id: 'abcd1234' })
+    prismaMocks.patch.findMany.mockResolvedValue([
+      { id: 1, unique_id: 'abcd1234', name: 'Existing' }
+    ])
 
-    await expect(submitPatchSubmission(1, 2)).resolves.toContain('abcd1234')
+    await expect(submitPatchSubmission(1, 2)).resolves.toContain('勾选确认')
     expect(prismaMocks.patch_submission.updateMany).not.toHaveBeenCalled()
   })
 
   it('lets a confirmed duplicate through as a different release', async () => {
     withVndbId(true)
-    prismaMocks.patch.findFirst.mockResolvedValue({ unique_id: 'abcd1234' })
+    prismaMocks.patch.findMany.mockResolvedValue([
+      { id: 1, unique_id: 'abcd1234', name: 'Existing' }
+    ])
 
     await expect(submitPatchSubmission(1, 2)).resolves.toEqual({})
     expect(prismaMocks.patch_submission.updateMany).toHaveBeenCalledWith(

@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import { Button, Input } from '@heroui/react'
-import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
+import { kunFetchPost } from '~/utils/kunFetch'
+import { checkSoftDuplicateFetch } from '~/hooks/useSoftDuplicateConfirmation'
+import { useExternalDataRequest } from '~/hooks/useExternalDataRequest'
+import type { SoftExternalIds } from '~/utils/softExternalIds'
 import { FetchPreview } from '~/components/edit/components/FetchPreview'
 import {
   applySteamOfficialUrlFallback,
@@ -26,7 +28,8 @@ interface Props<T extends PatchFormDataShape> {
   data: T
   setData: PatchFormDataSetter<T>
   excludeId?: number
-  onExternalFetched?: (source: 'steam') => void
+  onExternalFetched?: (source: 'steam', id?: string) => void
+  beforeExternalFetch?: (input: SoftExternalIds) => Promise<boolean>
   fetchData?: (steamId: string) => Promise<SteamDetailsResponse | string>
   isReadOnly?: boolean
 }
@@ -38,16 +41,14 @@ export const SteamInput = <T extends PatchFormDataShape>({
   excludeId,
   onExternalFetched,
   fetchData,
+  beforeExternalFetch,
   isReadOnly = false
 }: Props<T>) => {
   const [preview, setPreview] = useState<SteamPreview | null>(null)
-  const [duplicateUniqueId, setDuplicateUniqueId] = useState<string | null>(
-    null
-  )
+  const beginRequest = useExternalDataRequest(data, excludeId)
 
   useEffect(() => {
     setPreview(null)
-    setDuplicateUniqueId(null)
   }, [data.steamId])
 
   const setSteamId = (steamId: string) => {
@@ -66,6 +67,7 @@ export const SteamInput = <T extends PatchFormDataShape>({
 
   const handleFetch = async () => {
     if (isReadOnly) return
+    const isCurrent = beginRequest()
 
     const rawInput = normalizeSteamIdInput(data.steamId)
     if (!rawInput) {
@@ -78,19 +80,14 @@ export const SteamInput = <T extends PatchFormDataShape>({
       return
     }
 
-    const duplicateResult = await kunFetchGet<
-      KunResponse<{ uniqueId: string }>
-    >('/edit/duplicate', {
-      steamId: rawInput,
-      ...(excludeId ? { excludeId: String(excludeId) } : {})
-    })
-
-    if (typeof duplicateResult !== 'string' && duplicateResult?.uniqueId) {
-      setDuplicateUniqueId(duplicateResult.uniqueId)
-      toast.error('发现相同 Steam ID 的已有游戏，请确认是否为合集或共用商店页')
-    } else {
-      setDuplicateUniqueId(null)
-    }
+    const nextIds = { ...data, steamId: rawInput }
+    if (
+      !(await (beforeExternalFetch
+        ? beforeExternalFetch(nextIds)
+        : checkSoftDuplicateFetch(nextIds, excludeId))) ||
+      !isCurrent()
+    )
+      return
 
     try {
       toast('正在从 Steam 获取数据...')
@@ -100,6 +97,7 @@ export const SteamInput = <T extends PatchFormDataShape>({
             steamId: rawInput
           })
 
+      if (!isCurrent()) return
       if (typeof result === 'string') {
         toast.error(result)
         return
@@ -134,10 +132,11 @@ export const SteamInput = <T extends PatchFormDataShape>({
         steamDevelopers: result.developers.map((developer) => developer.name),
         steamAliases: extraAliases
       }))
-      onExternalFetched?.('steam')
+      onExternalFetched?.('steam', rawInput)
 
       toast.success(`确认: ${result.name}`)
     } catch {
+      if (!isCurrent()) return
       setPreview(null)
       toast.error('Steam API 请求失败, 请稍后重试')
     }
@@ -186,18 +185,6 @@ export const SteamInput = <T extends PatchFormDataShape>({
             onPress={handleFetch}
           >
             获取 Steam 数据
-          </Button>
-        )}
-        {duplicateUniqueId && (
-          <Button
-            as={Link}
-            color="primary"
-            target="_blank"
-            href={`/${duplicateUniqueId}`}
-            variant="flat"
-            size="sm"
-          >
-            跳转到重复游戏
           </Button>
         )}
       </div>

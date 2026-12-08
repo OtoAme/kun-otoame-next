@@ -34,6 +34,7 @@ export const usePatchSubmissionAutosave = () => {
   const running = useRef(0)
   const conflictVersion = useRef(0)
   const lastResult = useRef<PatchSubmissionSaveResult>(OK)
+  const generation = useRef(0)
 
   const syncPendingState = useCallback(() => {
     usePatchSubmissionStore
@@ -114,12 +115,19 @@ export const usePatchSubmissionAutosave = () => {
 
   const enqueueSave = useCallback(
     (payload: PatchSubmissionPayload, version: number) => {
+      const queuedGeneration = generation.current
       running.current += 1
       syncPendingState()
 
       const request = chain.current.then(
-        () => performSave(payload, version),
-        () => performSave(payload, version)
+        () =>
+          queuedGeneration === generation.current
+            ? performSave(payload, version)
+            : OK,
+        () =>
+          queuedGeneration === generation.current
+            ? performSave(payload, version)
+            : OK
       )
       chain.current = request.then((result) => {
         running.current -= 1
@@ -181,6 +189,21 @@ export const usePatchSubmissionAutosave = () => {
     return enqueueSave(payload, latestVersion.current)
   }, [enqueueSave, startScheduledSave])
 
+  // Cancel queued writes, but wait for an already sent request before clearing.
+  const cancelPending = useCallback(async () => {
+    generation.current += 1
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    latestPayload.current = null
+    await chain.current
+    latestVersion.current = 0
+    savedVersion.current = 0
+    scheduledVersion.current = 0
+    conflictVersion.current = 0
+    lastResult.current = OK
+    syncPendingState()
+  }, [syncPendingState])
+
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current)
@@ -189,5 +212,5 @@ export const usePatchSubmissionAutosave = () => {
     []
   )
 
-  return { queueSave, flush }
+  return { queueSave, flush, cancelPending }
 }

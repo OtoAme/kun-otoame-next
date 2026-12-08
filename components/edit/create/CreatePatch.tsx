@@ -18,6 +18,9 @@ import { BangumiInput } from '../components/BangumiInput'
 import { SteamInput } from '../components/SteamInput'
 import { ReleaseDateInput } from '../components/ReleaseDateInput'
 import { applySteamOfficialUrlFallback } from '~/utils/externalIds'
+import { useSoftDuplicateConfirmation } from '~/hooks/useSoftDuplicateConfirmation'
+import { ExternalIdConfirmation } from '../components/ExternalIdConfirmation'
+import { ExternalDataResidualWarning } from '../components/ExternalDataResidualWarning'
 import type { CreatePatchRequestData } from '~/store/editStore'
 
 export const CreatePatch = () => {
@@ -31,6 +34,24 @@ export const CreatePatch = () => {
     setErrors({})
     setDraftResetKey((key) => key + 1)
   }
+  const confirmation = useSoftDuplicateConfirmation(
+    data,
+    (isDuplicate, duplicateConfirmedKey) =>
+      setData((current) => ({ ...current, isDuplicate, duplicateConfirmedKey }))
+  )
+  const markFetched = (
+    source: 'vndb' | 'bangumi' | 'steam',
+    id?: string,
+    relationId?: string
+  ) =>
+    setData((current) => ({
+      ...current,
+      fetchedExternalIds: {
+        ...current.fetchedExternalIds,
+        [`${source}Id`]: id ?? current[`${source}Id`],
+        ...(relationId ? { vndbRelationId: relationId } : {})
+      }
+    }))
 
   return (
     <form className="w-full max-w-5xl py-4 mx-auto">
@@ -47,34 +68,60 @@ export const CreatePatch = () => {
             </div>
 
             <p className="mt-2">
-              游戏查重会使用 VNDB ID, Release ID, Bangumi ID, Steam ID, DLsite
-              Code 以及游戏标题进行查重。其中 VNDB ID 和 Steam ID
-              可重复（用于发布不同版本、合集或共用商店页），Release ID, Bangumi
-              ID 和 DLsite Code 不可重复
+              VNDB ID、Bangumi ID 和 Steam ID 可以由不同版本、FD
+              或合集共用；与已收录条目重复时，请先在下方勾选确认，再获取资料和发布。Release
+              ID 不可重复。
             </p>
           </div>
         </CardHeader>
         <CardBody className="mt-4 space-y-12">
           <VNDBInput
+            key={`vndb-${draftResetKey}`}
             data={data}
             setData={setData}
             errors={errors.vndbId}
-            isDuplicate={data.isDuplicate}
-            onDuplicateChange={(value) =>
-              setData({ ...data, isDuplicate: value })
-            }
+            beforeExternalFetch={confirmation.beforeFetch}
+            onExternalFetched={markFetched}
           />
           <VNDBRelationInput
+            key={`release-${draftResetKey}`}
             data={data}
             setData={setData}
             errors={errors.vndbRelationId}
+            beforeExternalFetch={confirmation.beforeFetch}
+            onExternalFetched={markFetched}
           />
           <BangumiInput
+            key={`bangumi-${draftResetKey}`}
             data={data}
             setData={setData}
             errors={errors.bangumiId}
+            beforeExternalFetch={confirmation.beforeFetch}
+            onExternalFetched={markFetched}
           />
-          <SteamInput data={data} setData={setData} errors={errors.steamId} />
+          <SteamInput
+            key={`steam-${draftResetKey}`}
+            data={data}
+            setData={setData}
+            errors={errors.steamId}
+            beforeExternalFetch={confirmation.beforeFetch}
+            onExternalFetched={markFetched}
+          />
+          <ExternalIdConfirmation
+            result={confirmation.result}
+            error={confirmation.error}
+            confirmed={confirmation.confirmed}
+            onChange={confirmation.setConfirmed}
+          />
+          <ExternalDataResidualWarning
+            data={data}
+            fetched={data.fetchedExternalIds ?? {}}
+          >
+            <ClearCreatePatchDraftButton
+              resetData={resetData}
+              onCleared={handleDraftCleared}
+            />
+          </ExternalDataResidualWarning>
           <div className="space-y-2">
             <h2 className="text-xl">游戏名称 (必须)</h2>
             <Input

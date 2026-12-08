@@ -121,4 +121,5 @@ export const clearPatchSubmissionDraftStorage = async (
       failures
     })
   }
+  return failures.length === 0
 }

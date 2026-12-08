@@ -1,5 +1,9 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
+import {
+  resetChangedSoftExternalIdConfirmation,
+  type FetchedExternalIds
+} from '~/utils/softExternalIds'
 
 export interface CreatePatchData {
   name: string
@@ -24,6 +28,8 @@ export interface CreatePatchData {
   released: string
   contentLimit: string
   isDuplicate: boolean
+  duplicateConfirmedKey?: string
+  fetchedExternalIds?: FetchedExternalIds
 }
 
 export interface CreatePatchRequestData extends CreatePatchData {
@@ -69,7 +75,9 @@ export const initialCreatePatchData: CreatePatchData = {
   tag: [],
   released: '',
   contentLimit: 'sfw',
-  isDuplicate: false
+  isDuplicate: false,
+  duplicateConfirmedKey: '',
+  fetchedExternalIds: {}
 }
 
 export const useCreatePatchStore = create<StoreState>()(
@@ -81,7 +89,10 @@ export const useCreatePatchStore = create<StoreState>()(
         data: CreatePatchData | ((current: CreatePatchData) => CreatePatchData)
       ) =>
         set((state: StoreState) => ({
-          data: typeof data === 'function' ? data(state.data) : data
+          data: resetChangedSoftExternalIdConfirmation(
+            state.data,
+            typeof data === 'function' ? data(state.data) : data
+          )
         })),
       resetData: () => set({ data: initialCreatePatchData })
     }),

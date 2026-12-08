@@ -611,6 +611,27 @@ describe('dashboard submission review detail', () => {
     expect(button('通过并发布').disabled).toBe(false)
   })
 
+  it('shows merged soft-source labels and blocks approval only for the occupied Release ID', async () => {
+    await mount(
+      detail({
+        externalDuplicates: [
+          {
+            uniqueId: 'shared01',
+            name: 'Shared',
+            matchedFields: ['bangumiId', 'steamId']
+          }
+        ],
+        duplicateConfirmed: true,
+        releaseIdConflict: { uniqueId: 'release1', name: 'Reserved release' }
+      })
+    )
+    expect(text()).toContain('外部 ID 重复警告')
+    expect(text()).toContain('Bangumi ID')
+    expect(text()).toContain('Steam ID')
+    expect(text()).toContain('Release ID 不可重复')
+    expect(button('通过并发布').disabled).toBe(true)
+  })
+
   it('refreshes only the captured item on a state conflict and never reports it as processed', async () => {
     await mount()
     await click('通过并发布')

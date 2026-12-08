@@ -80,6 +80,7 @@ import type { PatchSubmissionSaveResult } from '~/hooks/usePatchSubmissionAutosa
 
 export interface SubmissionGalleryHandle {
   flushOrder: () => Promise<PatchSubmissionSaveResult>
+  discardLocalDraft?: () => Promise<void>
 }
 
 interface LocalUploadView extends PatchSubmissionLocalUpload {
@@ -524,6 +525,7 @@ interface DraftWrite {
  * it.
  */
 interface DraftContext {
+  discarded: boolean
   submissionId: number
   items: LocalUploadView[]
   orderKeys: string[] | null
@@ -539,6 +541,7 @@ const createDraftContext = (
   submissionId: number,
   gallery: PatchSubmissionGalleryImage[]
 ): DraftContext => ({
+  discarded: false,
   submissionId,
   items: [],
   orderKeys: null,
@@ -706,6 +709,7 @@ export const SubmissionGalleryInput = forwardRef<SubmissionGalleryHandle>(
       ) =>
         ctx.queue(async () => {
           const next = compute({ items: ctx.items, orderKeys: ctx.orderKeys })
+          if (ctx.discarded) return next
           const writesOrder = 'orderKeys' in next
           const nextOrderKeys = next.orderKeys ?? null
 
@@ -1229,7 +1233,13 @@ export const SubmissionGalleryInput = forwardRef<SubmissionGalleryHandle>(
     useImperativeHandle(
       ref,
       () => ({
-        flushOrder: () => flushGalleryOrder(activeContext.current)
+        flushOrder: () => flushGalleryOrder(activeContext.current),
+        discardLocalDraft: async () => {
+          const ctx = activeContext.current
+          ctx.discarded = true
+          await ctx.orderFlushPromise
+          await ctx.queue(async () => undefined)
+        }
       }),
       [flushGalleryOrder]
     )

@@ -40,6 +40,14 @@ import { BangumiInput } from '~/components/edit/components/BangumiInput'
 import { SteamInput } from '~/components/edit/components/SteamInput'
 import { ReleaseDateInput } from '~/components/edit/components/ReleaseDateInput'
 import { BatchTag } from '~/components/edit/components/BatchTag'
+import { useSoftDuplicateConfirmation } from '~/hooks/useSoftDuplicateConfirmation'
+import { ExternalIdConfirmation } from '~/components/edit/components/ExternalIdConfirmation'
+import { ExternalDataResidualWarning } from '~/components/edit/components/ExternalDataResidualWarning'
+import { clearPatchSubmissionDraftStorage } from '~/utils/patchSubmissionUploadDraft'
+import {
+  normalizeSoftExternalIds,
+  type FetchedExternalIds
+} from '~/utils/softExternalIds'
 import type {
   PatchSubmission,
   PatchSubmissionPayload
@@ -77,7 +85,7 @@ export const SubmissionEditor = ({ submission }: Props) => {
     assetUploadsInFlight,
     assetDraftLoaded
   } = usePatchSubmissionStore()
-  const { queueSave, flush } = usePatchSubmissionAutosave()
+  const { queueSave, flush, cancelPending } = usePatchSubmissionAutosave()
   const galleryRef = useRef<SubmissionGalleryHandle>(null)
   const bannerRef = useRef<SubmissionBannerHandle>(null)
   const [nameError, setNameError] = useState('')
@@ -86,11 +94,19 @@ export const SubmissionEditor = ({ submission }: Props) => {
     null
   )
   const [bannerUploading, setBannerUploading] = useState(false)
+  const [clearOpen, setClearOpen] = useState(false)
+  const [clearing, setClearing] = useState(false)
+  const [resetKey, setResetKey] = useState(0)
+  const [externalFetches, setExternalFetches] = useState(0)
+  const [fetchedIds, setFetchedIds] = useState<FetchedExternalIds>(
+    submission.fetchedExternalIds ?? {}
+  )
 
   useEffect(() => {
     hydrate(submission)
     setNameError('')
     setBannerPrompt(null)
+    setFetchedIds(submission.fetchedExternalIds ?? {})
   }, [submission, hydrate])
 
   // hydrate lands in an effect, so the first paint would otherwise show the
@@ -99,7 +115,8 @@ export const SubmissionEditor = ({ submission }: Props) => {
   const form = hydrated ? payload : submission.payload
   const currentStatus = hydrated ? status : submission.status
   const editable =
-    currentStatus === 'draft' || currentStatus === 'changes_requested'
+    (currentStatus === 'draft' || currentStatus === 'changes_requested') &&
+    !clearing
 
   const update = (
     next:
@@ -116,19 +133,84 @@ export const SubmissionEditor = ({ submission }: Props) => {
     queueSave(resolved)
   }
 
-  const markExternalFetched = (source: 'vndb' | 'bangumi' | 'steam') => {
+  const confirmation = useSoftDuplicateConfirmation(
+    form,
+    (isDuplicate, duplicateConfirmedKey) => {
+      update((current) => ({ ...current, isDuplicate, duplicateConfirmedKey }))
+    },
+    { allowLegacyVndb: true }
+  )
+
+  const markExternalFetched = (
+    source: 'vndb' | 'bangumi' | 'steam',
+    id?: string,
+    relationId?: string
+  ) => {
     if (!editable) return
     setExternalProvenance(source, new Date().toISOString())
+    setFetchedIds((current) => ({
+      ...current,
+      [`${source}Id`]:
+        id ??
+        normalizeSoftExternalIds(usePatchSubmissionStore.getState().payload)[
+          `${source}Id`
+        ],
+      ...(relationId ? { vndbRelationId: relationId } : {})
+    }))
   }
 
-  const fetchSubmissionExternalData = <T,>(
-    source: 'vndb' | 'bangumi' | 'steam',
-    lookupId: string
-  ) =>
-    kunFetchPost<T | string>(
-      `/patch-submission/${submission.id}/external-data`,
-      { source, lookupId }
+  const clearDraft = async () => {
+    if (
+      !editable ||
+      bannerUploading ||
+      assetUploadsInFlight > 0 ||
+      externalFetches > 0
     )
+      return
+    setClearing(true)
+    try {
+      await cancelPending?.()
+      const response = await kunFetchPost<PatchSubmission | string>(
+        `/patch-submission/${submission.id}/clear`
+      )
+      if (typeof response === 'string') {
+        toast.error(response)
+        return
+      }
+      await galleryRef.current?.discardLocalDraft?.()
+      const localCleared = await clearPatchSubmissionDraftStorage(submission.id)
+      hydrate(response)
+      setFetchedIds({})
+      setNameError('')
+      setResetKey((key) => key + 1)
+      setClearOpen(false)
+      if (localCleared === false)
+        toast.error(
+          '服务器信息已清除且押金保留，本机图片草稿未完全清除，请重试清除信息'
+        )
+      else toast.success('信息已清除，草稿与押金保留')
+    } catch {
+      toast.error('清除结果未确认，请重新载入投稿核对')
+    } finally {
+      setClearing(false)
+    }
+  }
+
+  const fetchSubmissionExternalData = async <T,>(
+    source: 'vndb' | 'bangumi' | 'steam',
+    lookupId: string,
+    relationId?: string
+  ) => {
+    setExternalFetches((count) => count + 1)
+    try {
+      return await kunFetchPost<T | string>(
+        `/patch-submission/${submission.id}/external-data`,
+        { source, lookupId, ...(relationId ? { relationId } : {}) }
+      )
+    } finally {
+      setExternalFetches((count) => count - 1)
+    }
+  }
 
   const flushDraft = async () => {
     const payloadResult = await flush()
@@ -281,16 +363,11 @@ export const SubmissionEditor = ({ submission }: Props) => {
           />
 
           <VNDBInput
+            key={`${submission.id}-vndb-${resetKey}`}
             errors={undefined}
             data={form}
             setData={update}
-            // Pressing 获取 VNDB 数据 reveals the confirmation box when the id is
-            // already taken; without these the box rendered but could not be
-            // ticked, and submission blocks until it is.
-            isDuplicate={form.isDuplicate}
-            onDuplicateChange={(isDuplicate) =>
-              update({ ...form, isDuplicate })
-            }
+            beforeExternalFetch={confirmation.beforeFetch}
             onExternalFetched={markExternalFetched}
             fetchDetails={(lookupId) =>
               fetchSubmissionExternalData<VndbDetailsResponse>('vndb', lookupId)
@@ -298,15 +375,27 @@ export const SubmissionEditor = ({ submission }: Props) => {
             isReadOnly={!editable}
           />
           <VNDBRelationInput
+            key={`${submission.id}-release-${resetKey}`}
             errors={undefined}
             data={form}
             setData={update}
+            beforeExternalFetch={confirmation.beforeFetch}
+            fetchDetails={(lookupId, relationId) =>
+              fetchSubmissionExternalData<VndbDetailsResponse>(
+                'vndb',
+                lookupId,
+                relationId
+              )
+            }
+            onExternalFetched={markExternalFetched}
             isReadOnly={!editable}
           />
           <BangumiInput
+            key={`${submission.id}-bangumi-${resetKey}`}
             errors={undefined}
             data={form}
             setData={update}
+            beforeExternalFetch={confirmation.beforeFetch}
             onExternalFetched={markExternalFetched}
             fetchData={(lookupId) =>
               fetchSubmissionExternalData<BangumiDetailsResponse>(
@@ -317,9 +406,11 @@ export const SubmissionEditor = ({ submission }: Props) => {
             isReadOnly={!editable}
           />
           <SteamInput
+            key={`${submission.id}-steam-${resetKey}`}
             errors={undefined}
             data={form}
             setData={update}
+            beforeExternalFetch={confirmation.beforeFetch}
             onExternalFetched={markExternalFetched}
             fetchData={(lookupId) =>
               fetchSubmissionExternalData<SteamDetailsResponse>(
@@ -330,7 +421,38 @@ export const SubmissionEditor = ({ submission }: Props) => {
             isReadOnly={!editable}
           />
 
-          <SubmissionBannerInput ref={bannerRef} editable={editable} />
+          <ExternalIdConfirmation
+            result={confirmation.result}
+            error={confirmation.error}
+            confirmed={confirmation.confirmed}
+            onChange={confirmation.setConfirmed}
+            disabled={!editable}
+          />
+          <ExternalDataResidualWarning data={form} fetched={fetchedIds}>
+            <Button
+              color="danger"
+              variant="flat"
+              isDisabled={
+                !editable ||
+                bannerUploading ||
+                assetUploadsInFlight > 0 ||
+                externalFetches > 0
+              }
+              onPress={() => setClearOpen(true)}
+            >
+              清除信息
+            </Button>
+            <Button as={Link} href="/workspace/entries" variant="flat">
+              前往工作台新建草稿
+            </Button>
+          </ExternalDataResidualWarning>
+
+          <SubmissionBannerInput
+            key={`${submission.id}-banner-${resetKey}`}
+            ref={bannerRef}
+            editable={editable}
+            onUploadingChange={setBannerUploading}
+          />
 
           <SubmissionIntroduction
             payload={form}
@@ -338,7 +460,10 @@ export const SubmissionEditor = ({ submission }: Props) => {
             onChange={update}
           />
 
-          <SubmissionGalleryInput ref={galleryRef} />
+          <SubmissionGalleryInput
+            key={`${submission.id}-gallery-${resetKey}`}
+            ref={galleryRef}
+          />
 
           <SubmissionAliasInput
             payload={form}
@@ -378,6 +503,22 @@ export const SubmissionEditor = ({ submission }: Props) => {
           />
 
           <div className="flex flex-wrap gap-2">
+            {(currentStatus === 'draft' ||
+              currentStatus === 'changes_requested') && (
+              <Button
+                color="danger"
+                variant="flat"
+                isDisabled={
+                  clearing ||
+                  bannerUploading ||
+                  assetUploadsInFlight > 0 ||
+                  externalFetches > 0
+                }
+                onPress={() => setClearOpen(true)}
+              >
+                清除信息
+              </Button>
+            )}
             {editable && (
               <Button variant="flat" onPress={() => void saveDraft()}>
                 保存草稿
@@ -427,6 +568,46 @@ export const SubmissionEditor = ({ submission }: Props) => {
           )}
         </CardBody>
       </Card>
+
+      <Modal
+        isOpen={clearOpen}
+        onClose={() => {
+          if (!clearing) setClearOpen(false)
+        }}
+        isDismissable={!clearing}
+        isKeyboardDismissDisabled={clearing}
+      >
+        <ModalContent>
+          <ModalHeader>清除投稿信息</ModalHeader>
+          <ModalBody>
+            <p>
+              确认清除这份投稿的全部文字、外部资料、封面、已上传与本机待传截图吗？草稿、投稿状态和押金均保留。
+            </p>
+          </ModalBody>
+          <ModalFooter>
+            <Button
+              variant="light"
+              isDisabled={clearing}
+              onPress={() => setClearOpen(false)}
+            >
+              取消
+            </Button>
+            <Button
+              color="danger"
+              isLoading={clearing}
+              isDisabled={
+                clearing ||
+                bannerUploading ||
+                assetUploadsInFlight > 0 ||
+                externalFetches > 0
+              }
+              onPress={() => void clearDraft()}
+            >
+              确认清除
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
 
       <Modal
         isOpen={bannerPrompt !== null}

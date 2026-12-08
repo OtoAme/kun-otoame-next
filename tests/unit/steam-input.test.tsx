@@ -107,7 +107,7 @@ describe('SteamInput', () => {
     vi.resetModules()
   })
 
-  it('continues fetching Steam metadata when the Steam ID matches another patch', async () => {
+  it('fetches shared Steam metadata only after acknowledging the current ID combination', async () => {
     fetchMock.kunFetchGet.mockResolvedValueOnce({ uniqueId: 'steam123' })
     fetchMock.kunFetchPost.mockResolvedValueOnce({
       name: 'Shared Steam Bundle',
@@ -117,6 +117,11 @@ describe('SteamInput', () => {
       developers: []
     })
     const data = createData()
+    data.isDuplicate = true
+    const confirmedData = {
+      ...data,
+      duplicateConfirmedKey: '["","","3655150"]'
+    }
     const setData = vi.fn()
     const onExternalFetched = vi.fn()
 
@@ -138,7 +143,7 @@ describe('SteamInput', () => {
     await act(async () => {
       root!.render(
         <SteamInput
-          data={data}
+          data={confirmedData}
           setData={setData}
           onExternalFetched={onExternalFetched}
         />
@@ -152,14 +157,13 @@ describe('SteamInput', () => {
     })
 
     expect(fetchMock.kunFetchGet).toHaveBeenCalledWith('/edit/duplicate', {
-      steamId: '3655150'
+      steamId: '3655150',
+      vndbId: '',
+      bangumiId: ''
     })
     expect(fetchMock.kunFetchPost).toHaveBeenCalledWith('/edit/steam', {
       steamId: '3655150'
     })
-    expect(toastMock.error).toHaveBeenCalledWith(
-      '发现相同 Steam ID 的已有游戏，请确认是否为合集或共用商店页'
-    )
-    expect(onExternalFetched).toHaveBeenCalledWith('steam')
+    expect(onExternalFetched).toHaveBeenCalledWith('steam', '3655150')
   })
 })

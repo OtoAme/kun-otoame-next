@@ -10,6 +10,11 @@ import {
   type PatchSubmissionPublishPreview
 } from '~/app/api/patch-submission/publishPreview'
 import type { PatchSubmissionStatus } from '~/types/api/patchSubmission'
+import { findSoftExternalIdDuplicates } from '~/app/api/edit/duplicate/softExternalIds'
+import {
+  hasValidSoftExternalIdConfirmation,
+  type ExternalIdDuplicate
+} from '~/utils/softExternalIds'
 
 export interface AdminSubmissionRow {
   id: number
@@ -51,6 +56,10 @@ export interface AdminPatchSubmissionDetail {
   duplicatesTruncated: boolean
   /** Whether the author ticked the confirmation to submit despite the above. */
   duplicateConfirmed: boolean
+  externalDuplicates?: ExternalIdDuplicate[]
+  externalDuplicateTotal?: number
+  externalDuplicatesTruncated?: boolean
+  releaseIdConflict?: { uniqueId: string; name: string } | null
   /**
    * The entry this submission was published as. Null once that entry is deleted,
    * because the link is cleared rather than kept as a dangling id.
@@ -223,21 +232,24 @@ export const getAdminPatchSubmission = async (
       })
     : null
 
-  const vndbId = payload.success ? payload.data.vndbId : ''
-  const vndbDuplicates = vndbId
-    ? await prisma.patch.findMany({
-        where: {
-          vndb_id: vndbId,
-          // The entry this submission became shares the id by construction.
-          ...(row.patch_id ? { id: { not: row.patch_id } } : {})
-        },
-        select: { unique_id: true, name: true },
-        orderBy: { id: 'asc' },
-        // One past the display limit, because exactly 10 rows does not tell us
-        // whether an eleventh exists.
-        take: 11
-      })
-    : []
+  const soft = await findSoftExternalIdDuplicates(
+    {
+      ...(payload.success ? payload.data : {}),
+      excludePatchId: row.patch_id ?? undefined
+    },
+    prisma,
+    10
+  )
+  const releaseConflict =
+    payload.success && payload.data.vndbRelationId
+      ? await prisma.patch.findFirst({
+          where: {
+            vndb_relation_id: payload.data.vndbRelationId,
+            ...(row.patch_id ? { id: { not: row.patch_id } } : {})
+          },
+          select: { unique_id: true, name: true }
+        })
+      : null
 
   return {
     id: row.id,
@@ -255,12 +267,19 @@ export const getAdminPatchSubmission = async (
     created: row.created.toISOString(),
     author: row.user,
     preview,
-    vndbDuplicates: vndbDuplicates.slice(0, 10).map((patch) => ({
-      uniqueId: patch.unique_id,
-      name: patch.name
-    })),
-    duplicatesTruncated: vndbDuplicates.length > 10,
-    duplicateConfirmed: payload.success ? payload.data.isDuplicate : false,
+    vndbDuplicates: soft.duplicates.filter((patch) =>
+      patch.matchedFields.includes('vndbId')
+    ),
+    duplicatesTruncated: soft.truncated,
+    duplicateConfirmed: payload.success
+      ? hasValidSoftExternalIdConfirmation(payload.data, true)
+      : false,
+    externalDuplicates: soft.duplicates,
+    externalDuplicateTotal: soft.total,
+    externalDuplicatesTruncated: soft.truncated,
+    releaseIdConflict: releaseConflict
+      ? { uniqueId: releaseConflict.unique_id, name: releaseConflict.name }
+      : null,
     publishedPatch: row.patch
       ? { uniqueId: row.patch.unique_id, name: row.patch.name }
       : null

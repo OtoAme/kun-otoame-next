@@ -28,6 +28,8 @@ import type {
   EditPostCommitWarning,
   RewritePatchResult
 } from '~/types/api/edit'
+import { validateSoftExternalIdConfirmation } from './duplicate/softExternalIds'
+import { buildSoftExternalIdSignature } from '~/utils/softExternalIds'
 
 const isSubmissionAssetKey = (key: string) =>
   key.startsWith(PATCH_SUBMISSION_ASSET_PREFIX)
@@ -41,13 +43,27 @@ export const updateGalgame = async (
     return '该 ID 下未找到对应 OtomeGame'
   }
 
-  if (input.vndbId && input.isDuplicate !== 'true') {
-    const galgame = await prisma.patch.findFirst({
-      where: { vndb_id: input.vndbId }
+  const previousIds = {
+    vndbId: patch.vndb_id,
+    bangumiId: patch.bangumi_id,
+    steamId: patch.steam_id
+  }
+  if (
+    buildSoftExternalIdSignature(previousIds) !==
+    buildSoftExternalIdSignature(input)
+  ) {
+    const softError = await validateSoftExternalIdConfirmation({
+      ...input,
+      excludePatchId: input.id,
+      isDuplicate: input.isDuplicate === 'true',
+      // Older direct-editor clients sent only the boolean acknowledgement.
+      duplicateConfirmedKey:
+        input.duplicateConfirmedKey ||
+        (input.isDuplicate === 'true'
+          ? buildSoftExternalIdSignature(input)
+          : '')
     })
-    if (galgame && galgame.id !== input.id) {
-      return `OtomeGame VNDB ID 与游戏 ID 为 ${galgame.unique_id} 的游戏重复`
-    }
+    if (softError) return softError
   }
 
   const normalizedDlsiteCode = input.dlsiteCode?.trim()
@@ -82,7 +98,7 @@ export const updateGalgame = async (
   )
 
   const uniqueExternalIdDuplicate = await findFirstUniqueExternalIdDuplicate(
-    { bangumiId, vndbRelationId, dlsiteCode: normalizedDlsiteCode },
+    { vndbRelationId, dlsiteCode: normalizedDlsiteCode },
     id
   )
   if (uniqueExternalIdDuplicate) {
@@ -113,7 +129,6 @@ export const updateGalgame = async (
       await resolveUniqueExternalIdConstraintMessage(
         error,
         {
-          bangumiId,
           vndbRelationId,
           dlsiteCode: normalizedDlsiteCode
         },

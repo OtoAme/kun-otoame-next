@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { resetChangedSoftExternalIdConfirmation } from '~/utils/softExternalIds'
 import type {
   PatchSubmission,
   PatchSubmissionGalleryImage,
@@ -69,7 +70,8 @@ export const emptyPatchSubmissionPayload: PatchSubmissionPayload = {
   tag: [],
   released: '',
   contentLimit: 'sfw',
-  isDuplicate: false
+  isDuplicate: false,
+  duplicateConfirmedKey: ''
 }
 
 const initialState = {
@@ -123,7 +125,10 @@ export const usePatchSubmissionStore = create<StoreState>()((set) => ({
 
   setPayload: (payload) =>
     set((state) => ({
-      payload: typeof payload === 'function' ? payload(state.payload) : payload
+      payload: resetChangedSoftExternalIdConfirmation(
+        state.payload,
+        typeof payload === 'function' ? payload(state.payload) : payload
+      )
     })),
 
   setBannerUrl: (bannerUrl) => set({ bannerUrl }),

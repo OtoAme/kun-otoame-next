@@ -3,9 +3,11 @@
 import { useEffect, useState } from 'react'
 import { Button, Input } from '@heroui/react'
 import { FileText, Heading1 } from 'lucide-react'
-import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
+import { kunFetchPost } from '~/utils/kunFetch'
+import { checkSoftDuplicateFetch } from '~/hooks/useSoftDuplicateConfirmation'
+import { useExternalDataRequest } from '~/hooks/useExternalDataRequest'
+import type { SoftExternalIds } from '~/utils/softExternalIds'
 import { FetchPreview } from '~/components/edit/components/FetchPreview'
 import {
   normalizeBangumiIdInput,
@@ -29,7 +31,8 @@ interface Props<T extends PatchFormDataShape> {
   data: T
   setData: PatchFormDataSetter<T>
   excludeId?: number
-  onExternalFetched?: (source: 'bangumi') => void
+  onExternalFetched?: (source: 'bangumi', id?: string) => void
+  beforeExternalFetch?: (input: SoftExternalIds) => Promise<boolean>
   fetchData?: (bangumiId: string) => Promise<BangumiDetailsResponse | string>
   isReadOnly?: boolean
 }
@@ -41,20 +44,19 @@ export const BangumiInput = <T extends PatchFormDataShape>({
   excludeId,
   onExternalFetched,
   fetchData,
+  beforeExternalFetch,
   isReadOnly = false
 }: Props<T>) => {
   const [preview, setPreview] = useState<BangumiPreview | null>(null)
-  const [duplicateUniqueId, setDuplicateUniqueId] = useState<string | null>(
-    null
-  )
+  const beginRequest = useExternalDataRequest(data, excludeId)
 
   useEffect(() => {
     setPreview(null)
-    setDuplicateUniqueId(null)
   }, [data.bangumiId])
 
   const handleFetch = async () => {
     if (isReadOnly) return
+    const isCurrent = beginRequest()
 
     const rawInput = normalizeBangumiIdInput(data.bangumiId)
     if (!rawInput) {
@@ -67,19 +69,14 @@ export const BangumiInput = <T extends PatchFormDataShape>({
       return
     }
 
-    const duplicateResult = await kunFetchGet<
-      KunResponse<{ uniqueId: string }>
-    >('/edit/duplicate', {
-      bangumiId: rawInput,
-      ...(excludeId ? { excludeId: String(excludeId) } : {})
-    })
-
-    if (typeof duplicateResult !== 'string' && duplicateResult?.uniqueId) {
-      setDuplicateUniqueId(duplicateResult.uniqueId)
-      toast.error('发现重复游戏条目, 请勿重复提交')
+    const nextIds = { ...data, bangumiId: rawInput }
+    if (
+      !(await (beforeExternalFetch
+        ? beforeExternalFetch(nextIds)
+        : checkSoftDuplicateFetch(nextIds, excludeId))) ||
+      !isCurrent()
+    )
       return
-    }
-    setDuplicateUniqueId(null)
 
     try {
       toast('正在从 Bangumi 获取数据...')
@@ -89,6 +86,7 @@ export const BangumiInput = <T extends PatchFormDataShape>({
             bangumiId: rawInput
           })
 
+      if (!isCurrent()) return
       if (typeof result === 'string') {
         toast.error(result)
         return
@@ -114,10 +112,11 @@ export const BangumiInput = <T extends PatchFormDataShape>({
         bangumiTags: result.tags,
         bangumiDevelopers: result.developers
       }))
-      onExternalFetched?.('bangumi')
+      onExternalFetched?.('bangumi', rawInput)
 
       toast.success(`确认: ${displayName}`)
     } catch {
+      if (!isCurrent()) return
       setPreview(null)
       toast.error('Bangumi API 请求失败, 请稍后重试')
     }
@@ -197,18 +196,6 @@ export const BangumiInput = <T extends PatchFormDataShape>({
             onPress={handleFetch}
           >
             获取 Bangumi 数据
-          </Button>
-        )}
-        {duplicateUniqueId && (
-          <Button
-            as={Link}
-            color="primary"
-            target="_blank"
-            href={`/${duplicateUniqueId}`}
-            variant="flat"
-            size="sm"
-          >
-            跳转到重复游戏
           </Button>
         )}
         {preview?.summary && (

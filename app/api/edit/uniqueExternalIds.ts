@@ -6,10 +6,7 @@ export type ExternalIdField =
   | 'vndbRelationId'
   | 'dlsiteCode'
 /** Fields the database itself enforces, so a duplicate surfaces as P2002. */
-export type UniqueExternalIdField =
-  | 'bangumiId'
-  | 'vndbRelationId'
-  | 'dlsiteCode'
+export type UniqueExternalIdField = 'vndbRelationId' | 'dlsiteCode'
 
 type DuplicatePatch = {
   id?: number
@@ -33,7 +30,6 @@ const uniqueExternalIdColumns: Record<
   UniqueExternalIdField,
   { column: string; normalize: (value: string) => string | number | null }
 > = {
-  bangumiId: { column: 'bangumi_id', normalize: parseNumericExternalId },
   vndbRelationId: {
     column: 'vndb_relation_id',
     normalize: (value) => value.trim().toLowerCase() || null
@@ -65,13 +61,16 @@ export const findPatchByExternalId = async (
   const select = { unique_id: true, name: true }
   const excludeCurrentPatch = excludeCurrentPatchWhere(excludeId)
 
-  if (field === 'steamId') {
+  if (field === 'steamId' || field === 'bangumiId') {
     const numericValue = parseNumericExternalId(value)
     if (numericValue === null) {
       return null
     }
     return prisma.patch.findFirst({
-      where: { steam_id: numericValue, ...excludeCurrentPatch },
+      where: {
+        [field === 'steamId' ? 'steam_id' : 'bangumi_id']: numericValue,
+        ...excludeCurrentPatch
+      },
       select
     })
   }

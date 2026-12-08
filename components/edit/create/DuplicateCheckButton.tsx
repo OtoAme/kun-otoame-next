@@ -20,7 +20,7 @@ interface DuplicateResponse {
 
 const fieldLabels: Record<string, string> = {
   vndbRelationId: 'Release ID',
-  dlsiteCode: 'DLsite Code',
+  dlsiteCode: '存量外部编号',
   bangumiId: 'Bangumi ID',
   steamId: 'Steam ID',
   vndbId: 'VNDB ID',
@@ -93,8 +93,7 @@ export const DuplicateCheckButton = () => {
         setMatchedInfo(labels)
 
         const hasHardDuplicate = fields.some(
-          (f) =>
-            f === 'vndbRelationId' || f === 'dlsiteCode' || f === 'bangumiId'
+          (f) => f === 'vndbRelationId' || f === 'dlsiteCode'
         )
         if (hasHardDuplicate) {
           toast.error(`发现不可重复的字段匹配 (${labels})`)

@@ -69,8 +69,6 @@ async function syncVndbTags() {
     return
   }
 
-  const vndbIdToPatchMap = new Map(patchesToSync.map((p) => [p.vndb_id!, p]))
-
   let successCount = 0
   let noTagCount = 0
   let failCount = 0
@@ -81,8 +79,14 @@ async function syncVndbTags() {
 
   for (let i = 0; i < patchesToSync.length; i += BATCH_SIZE) {
     const batch = patchesToSync.slice(i, i + BATCH_SIZE)
+    const vndbIdToPatchMap = new Map<string, typeof batch>()
+    for (const patch of batch) {
+      const matches = vndbIdToPatchMap.get(patch.vndb_id!) ?? []
+      matches.push(patch)
+      vndbIdToPatchMap.set(patch.vndb_id!, matches)
+    }
     const batchNum = Math.floor(i / BATCH_SIZE) + 1
-    const batchVndbIds = batch.map((p) => p.vndb_id!)
+    const batchVndbIds = [...vndbIdToPatchMap.keys()]
 
     console.log(`\n批次 ${batchNum}/${totalBatches} (${batch.length} 个 patch)`)
 
@@ -108,36 +112,36 @@ async function syncVndbTags() {
       const data = (await response.json()) as { results: VndbVnResult[] }
 
       for (const vn of data.results) {
-        const patch = vndbIdToPatchMap.get(vn.id)
-        if (!patch) continue
-
-        const filteredTags = (vn.tags || []).filter(
-          (t) =>
-            !t.lie &&
-            t.spoiler === 0 &&
-            (t.category === 'cont' || t.category === 'tech')
-        )
-
-        if (!filteredTags.length) {
-          noTagCount++
-          continue
-        }
-
-        try {
-          const result = await processPatchTags(
-            patch.id,
-            filteredTags,
-            SYSTEM_USER_ID
+        const matchingPatches = vndbIdToPatchMap.get(vn.id) ?? []
+        for (const patch of matchingPatches) {
+          const filteredTags = (vn.tags || []).filter(
+            (t) =>
+              !t.lie &&
+              t.spoiler === 0 &&
+              (t.category === 'cont' || t.category === 'tech')
           )
-          successCount++
-          totalEnsured += result.ensured
-          totalRelated += result.related
-          console.log(
-            `  ${patch.unique_id} (${vn.id}): 新建=${result.ensured}, 关联=${result.related}`
-          )
-        } catch (error) {
-          failCount++
-          console.error(`  ${patch.unique_id} (${vn.id}): 处理失败`, error)
+
+          if (!filteredTags.length) {
+            noTagCount++
+            continue
+          }
+
+          try {
+            const result = await processPatchTags(
+              patch.id,
+              filteredTags,
+              SYSTEM_USER_ID
+            )
+            successCount++
+            totalEnsured += result.ensured
+            totalRelated += result.related
+            console.log(
+              `  ${patch.unique_id} (${vn.id}): 新建=${result.ensured}, 关联=${result.related}`
+            )
+          } catch (error) {
+            failCount++
+            console.error(`  ${patch.unique_id} (${vn.id}): 处理失败`, error)
+          }
         }
       }
 

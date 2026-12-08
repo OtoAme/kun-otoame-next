@@ -135,7 +135,7 @@ const claimPending = async (
 /**
  * publishSubmissionCore inserts the patch under the same unique external-id
  * constraints as any entry (`vndb_relation_id`, `[vndb_id, vndb_relation_id]`,
- * `bangumi_id`, `dlsite_code`). Approving a submission whose external id already
+ * `dlsite_code`). Approving a submission whose hard external id already
  * belongs to a published game raises a Prisma P2002 that would otherwise surface
  * as a 500. Turn it into a reviewer-facing message — the transaction rolls back,
  * so the submission stays pending and the deposit is untouched, and the reviewer
@@ -147,19 +147,28 @@ const duplicateExternalIdMessage = (
   if (error.code !== 'P2002') {
     return null
   }
-  const target = Array.isArray(error.meta?.target)
-    ? (error.meta.target as string[]).join(',')
-    : String(error.meta?.target ?? '')
-  if (target.includes('vndb_relation_id') || target.includes('vndb_id')) {
-    return '该游戏的 VNDB ID / Release ID 已存在对应条目, 无法重复发布, 请核对后驳回该投稿'
+  const targets = Array.isArray(error.meta?.target)
+    ? (error.meta.target as string[])
+    : [String(error.meta?.target ?? '')]
+  if (
+    targets.some((target) =>
+      [
+        'vndb_relation_id',
+        'patch_vndb_relation_id_key',
+        'patch_vndb_id_vndb_relation_id_key'
+      ].includes(target)
+    )
+  ) {
+    return '该游戏的 VNDB Release ID 已被其他条目占用，Release ID 不可重复，请核对该投稿'
   }
-  if (target.includes('bangumi_id')) {
-    return '该游戏的 Bangumi ID 已存在对应条目, 无法重复发布, 请核对后驳回该投稿'
-  }
-  if (target.includes('dlsite_code')) {
+  if (
+    targets.some((target) =>
+      ['dlsite_code', 'patch_dlsite_code_key'].includes(target)
+    )
+  ) {
     return '该游戏的 DLsite 编号已存在对应条目, 无法重复发布, 请核对后驳回该投稿'
   }
-  return '该游戏的外部 ID 已被其他条目占用, 无法重复发布, 请核对后驳回该投稿'
+  return null
 }
 
 const writeCompanyResolutionDiagnosticLogs = async (

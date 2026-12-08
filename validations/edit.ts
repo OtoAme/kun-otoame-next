@@ -24,6 +24,7 @@ const optionalVndbId = z
   .regex(/^(v\d+)?$/i, { message: 'VNDB ID 格式不正确, 例如 v19658' })
   .optional()
   .default('')
+  .transform((value) => value.toLowerCase())
 
 // Stored lowercase so the database can enforce Release ID uniqueness with a
 // plain unique index: the duplicate pre-check already compared lowercased, so
@@ -117,7 +118,8 @@ export const patchCreateSchema = z.object({
   contentLimit: z.string().max(10),
   gallery: z.union([z.any(), z.array(z.any())]).optional(),
   galleryMetadata: z.string().optional(),
-  isDuplicate: z.string().optional()
+  isDuplicate: z.string().optional(),
+  duplicateConfirmedKey: z.string().max(500).optional()
 })
 
 export const patchUpdateSchema = z.object({
@@ -177,7 +179,8 @@ export const patchUpdateSchema = z.object({
   galleryMetadata: z.string().optional(),
   banner: imageFileSchema.optional(),
   bannerOriginal: imageFileSchema.optional(),
-  isDuplicate: z.string().optional()
+  isDuplicate: z.string().optional(),
+  duplicateConfirmedKey: z.string().max(500).optional()
 })
 
 export const duplicateSchema = z

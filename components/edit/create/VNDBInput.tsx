@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
-import { Button, Checkbox, Input } from '@heroui/react'
+import { Button, Input } from '@heroui/react'
 import toast from 'react-hot-toast'
 import { fetchVNDBDetails } from '~/utils/vndb'
-import { kunFetchGet } from '~/utils/kunFetch'
+import { checkSoftDuplicateFetch } from '~/hooks/useSoftDuplicateConfirmation'
+import { useExternalDataRequest } from '~/hooks/useExternalDataRequest'
+import type { SoftExternalIds } from '~/utils/softExternalIds'
 import { normalizeVndbIdInput, parseVndbIdInput } from '~/utils/externalIds'
 import type { ClipboardEvent } from 'react'
 import type {
@@ -13,24 +14,12 @@ import type {
 } from '~/components/edit/types'
 import type { VndbDetailsResponse } from '~/types/api/externalCompanyData'
 
-interface DuplicateItem {
-  uniqueId: string
-  name: string
-}
-
-interface DuplicateResponse {
-  uniqueId: string
-  matchedFields?: string[]
-  duplicates?: DuplicateItem[]
-}
-
 interface Props<T extends PatchFormDataShape> {
   errors: string | undefined
   data: T
   setData: PatchFormDataSetter<T>
-  isDuplicate?: boolean
-  onDuplicateChange?: (value: boolean) => void
-  onExternalFetched?: (source: 'vndb') => void
+  onExternalFetched?: (source: 'vndb', id?: string) => void
+  beforeExternalFetch?: (input: SoftExternalIds) => Promise<boolean>
   fetchDetails?: (vndbId: string) => Promise<VndbDetailsResponse | string>
   excludeId?: number
   isReadOnly?: boolean
@@ -40,18 +29,17 @@ export const VNDBInput = <T extends PatchFormDataShape>({
   errors,
   data,
   setData,
-  isDuplicate = false,
-  onDuplicateChange,
   excludeId,
   onExternalFetched,
+  beforeExternalFetch,
   fetchDetails = fetchVNDBDetails,
   isReadOnly = false
 }: Props<T>) => {
-  const [duplicateFound, setDuplicateFound] = useState(false)
-  const [duplicateList, setDuplicateList] = useState<DuplicateItem[]>([])
+  const beginRequest = useExternalDataRequest(data, excludeId)
 
   const handleFetchData = async () => {
     if (isReadOnly) return
+    const isCurrent = beginRequest()
 
     const rawInput = normalizeVndbIdInput(data.vndbId ?? '')
     if (!rawInput) {
@@ -65,42 +53,20 @@ export const VNDBInput = <T extends PatchFormDataShape>({
       return
     }
 
-    // Check duplicate first
-    try {
-      const duplicateResult = await kunFetchGet<KunResponse<DuplicateResponse>>(
-        '/edit/duplicate',
-        {
-          vndbId: normalizedInput,
-          ...(excludeId ? { excludeId: String(excludeId) } : {})
-        }
-      )
-
-      if (
-        typeof duplicateResult !== 'string' &&
-        duplicateResult?.uniqueId &&
-        duplicateResult.matchedFields?.includes('vndbId')
-      ) {
-        const list = duplicateResult.duplicates || [
-          { uniqueId: duplicateResult.uniqueId, name: '' }
-        ]
-        setDuplicateFound(true)
-        setDuplicateList(list)
-        toast.error(
-          `该 VNDB ID 已有 ${list.length} 个游戏存在, 如需发布不同版本请勾选确认`
-        )
-      } else {
-        setDuplicateFound(false)
-        setDuplicateList([])
-        onDuplicateChange?.(false)
-      }
-    } catch {
-      // Non-fatal, continue with fetch
-    }
+    const nextIds = { ...data, vndbId: normalizedInput }
+    if (
+      !(await (beforeExternalFetch
+        ? beforeExternalFetch(nextIds)
+        : checkSoftDuplicateFetch(nextIds, excludeId))) ||
+      !isCurrent()
+    )
+      return
 
     // Fetch VNDB data regardless
     try {
       toast('正在从 VNDB 获取数据...')
       const result = await fetchDetails(normalizedInput)
+      if (!isCurrent()) return
       if (typeof result === 'string') {
         toast.error(result)
         return
@@ -110,15 +76,23 @@ export const VNDBInput = <T extends PatchFormDataShape>({
       setData((current) => ({
         ...current,
         vndbId: normalizedInput,
-        alias: [...new Set(titles)],
-        released: released || current.released,
+        alias: [...new Set([...current.alias, ...titles])].filter(
+          (title) => title !== current.name
+        ),
+        released:
+          current.vndbRelationId &&
+          current.released &&
+          !['unknown', 'TBA'].includes(current.released)
+            ? current.released
+            : released || current.released,
         vndbTags: tags ?? [],
         vndbDevelopers: developers
       }))
-      onExternalFetched?.('vndb')
+      onExternalFetched?.('vndb', normalizedInput)
 
       toast.success('获取数据成功! 已为您自动添加游戏别名')
     } catch (error) {
+      if (!isCurrent()) return
       console.error(error)
       if (
         error instanceof Error &&
@@ -188,33 +162,6 @@ export const VNDBInput = <T extends PatchFormDataShape>({
             </Button>
           )}
         </div>
-        {duplicateFound && (
-          <div className="flex flex-col gap-2">
-            <Checkbox
-              size="sm"
-              isDisabled={isReadOnly}
-              isSelected={isDuplicate}
-              onValueChange={(value) => onDuplicateChange?.(value)}
-            >
-              <span className="text-sm text-warning-600">
-                确认 VNDB ID 重复, 发布不同版本
-              </span>
-            </Checkbox>
-            <div className="flex flex-wrap gap-2">
-              {duplicateList.map((item) => (
-                <a
-                  key={item.uniqueId}
-                  href={`/${item.uniqueId}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm text-primary underline"
-                >
-                  {item.name || item.uniqueId}
-                </a>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
     </div>
   )

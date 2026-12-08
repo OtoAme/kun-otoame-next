@@ -131,6 +131,21 @@ beforeEach(() => {
 })
 
 describe('patch submission external data route', () => {
+  it('keeps the successfully imported Release ID beside the owned VNDB candidate snapshot', async () => {
+    const response = await callRoute({
+      source: 'vndb',
+      lookupId: 'v123',
+      relationId: 'R42'
+    })
+    expect(typeof (await response.json())).toBe('object')
+    expect(database.row.company_candidates).toMatchObject({
+      vndb: { lookupId: 'v123', releaseLookupId: 'r42' }
+    })
+    await callRoute({ source: 'vndb', lookupId: 'v123' })
+    expect(database.row.company_candidates).toMatchObject({
+      vndb: { releaseLookupId: 'r42' }
+    })
+  })
   it('authenticates and authorizes before consuming quota or calling upstream', async () => {
     authMock.mockResolvedValueOnce(null)
     await expect(

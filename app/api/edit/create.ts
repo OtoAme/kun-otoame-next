@@ -23,6 +23,7 @@ import { earnMoemoepoint } from '~/app/api/moemoepoint/service'
 import { MOEMOEPOINT_REASON } from '~/constants/moemoepoint'
 import { runEditPostCommitTask, toEditPostCommitWarning } from './postCommit'
 import type { CreatePatchResult, EditPostCommitWarning } from '~/types/api/edit'
+import { validateSoftExternalIdConfirmation } from './duplicate/softExternalIds'
 
 export const createGalgame = async (
   input: Omit<
@@ -63,14 +64,14 @@ export const createGalgame = async (
     isDuplicate
   } = input
 
-  if (vndbId && isDuplicate !== 'true') {
-    const existPatch = await prisma.patch.findFirst({
-      where: { vndb_id: vndbId }
-    })
-    if (existPatch) {
-      return '该 VNDB ID 已有游戏存在, 如需发布不同版本请先确认重复'
-    }
-  }
+  const softError = await validateSoftExternalIdConfirmation({
+    vndbId,
+    bangumiId,
+    steamId,
+    isDuplicate: isDuplicate === 'true',
+    duplicateConfirmedKey: input.duplicateConfirmedKey
+  })
+  if (softError) return softError
 
   const galgameUniqueId = crypto.randomBytes(4).toString('hex')
 
@@ -83,7 +84,6 @@ export const createGalgame = async (
   )
 
   const uniqueExternalIdDuplicate = await findFirstUniqueExternalIdDuplicate({
-    bangumiId,
     vndbRelationId,
     dlsiteCode: normalizedDlsiteCode
   })
@@ -176,7 +176,6 @@ export const createGalgame = async (
   } catch (error) {
     const uniqueExternalIdMessage =
       await resolveUniqueExternalIdConstraintMessage(error, {
-        bangumiId,
         vndbRelationId,
         dlsiteCode: normalizedDlsiteCode
       })

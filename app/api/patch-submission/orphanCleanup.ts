@@ -13,6 +13,7 @@ export type SubmissionOrphanCleanupSource =
   | 'banner_replace'
   | 'upload_compensation'
   | 'patch_delete'
+  | 'draft_clear'
 
 type CleanupClient = Prisma.TransactionClient | typeof prisma
 

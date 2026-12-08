@@ -1,4 +1,8 @@
 import { create } from 'zustand'
+import {
+  resetChangedSoftExternalIdConfirmation,
+  type FetchedExternalIds
+} from '~/utils/softExternalIds'
 
 export interface PatchGameImage {
   id: number
@@ -48,10 +52,13 @@ export interface RewritePatchData {
   images: PatchGameImage[]
   bannerUrl: string
   isDuplicate: boolean
+  duplicateConfirmedKey?: string
+  fetchedExternalIds?: FetchedExternalIds
 }
 
 interface StoreState {
   data: RewritePatchData
+  initialData: RewritePatchData
   newImages: RewriteNewGalleryImage[]
   newBanner: File | null
   newBannerOriginal: File | null
@@ -112,6 +119,7 @@ const emptyUploadState: Pick<
 
 export const useRewritePatchStore = create<StoreState>((set, get) => ({
   data: initialRewritePatchData,
+  initialData: initialRewritePatchData,
   newImages: [],
   newBanner: null,
   newBannerOriginal: null,
@@ -122,7 +130,7 @@ export const useRewritePatchStore = create<StoreState>((set, get) => ({
   // earlier session are dropped, so a failed upload cannot follow the user into
   // the next visit and pile up as garbage. Retrying failed screenshots is
   // therefore only possible without leaving the edit page.
-  seedTarget: (data) => set({ data, ...emptyUploadState }),
+  seedTarget: (data) => set({ data, initialData: data, ...emptyUploadState }),
   setData: (
     data: RewritePatchData | ((current: RewritePatchData) => RewritePatchData)
   ) =>
@@ -132,9 +140,11 @@ export const useRewritePatchStore = create<StoreState>((set, get) => ({
       // seeding path that forgets seedTarget: carrying files across targets
       // would upload the previous patch's banner and screenshots to this one.
       if (nextData.id === state.data.id) {
-        return { data: nextData }
+        return {
+          data: resetChangedSoftExternalIdConfirmation(state.data, nextData)
+        }
       }
-      return { data: nextData, ...emptyUploadState }
+      return { data: nextData, initialData: nextData, ...emptyUploadState }
     }),
   setNewImages: (newImages) => set({ newImages }),
   setNewBanner: (newBanner) => set({ newBanner }),

@@ -226,8 +226,16 @@ export function SubmissionInboxDetail({
   const companyDiagnostics = detail.preview?.companyDiagnostics ?? null
   const hasBlockingAmbiguities =
     (companyDiagnostics?.ambiguities.length ?? 0) > 0
+  const externalDuplicates =
+    detail.externalDuplicates ??
+    detail.vndbDuplicates.map((item) => ({
+      ...item,
+      matchedFields: ['vndbId']
+    }))
   const hasDuplicateInfo =
-    detail.vndbDuplicates.length > 0 || detail.duplicateConfirmed
+    externalDuplicates.length > 0 ||
+    detail.duplicateConfirmed ||
+    Boolean(detail.releaseIdConflict)
 
   const baseActionDisabled =
     !pending ||
@@ -243,6 +251,7 @@ export function SubmissionInboxDetail({
     baseActionDisabled ||
     detail.preview === null ||
     hasBlockingAmbiguities ||
+    Boolean(detail.releaseIdConflict) ||
     reasonWritten
 
   // 所有审核动作（含外层快捷键点击的标记按钮）统一先开确认；
@@ -506,33 +515,53 @@ export function SubmissionInboxDetail({
         {hasDuplicateInfo ? (
           <>
             <section
-              aria-label="VNDB 重复警告"
+              aria-label="外部 ID 重复警告"
               className={cn(
                 'space-y-2 rounded-md border p-3 text-sm',
-                detail.vndbDuplicates.length > 0
+                externalDuplicates.length > 0
                   ? 'border-amber-500/50 bg-amber-500/10'
                   : 'border-border'
               )}
             >
               <h4 className="flex items-center gap-2 font-medium">
                 <AlertTriangle className="h-4 w-4" aria-hidden />
-                VNDB ID 重复警告
+                外部 ID 重复警告
               </h4>
-              {detail.vndbDuplicates.length > 0 ? (
+              {detail.releaseIdConflict && (
+                <p role="alert" className="text-destructive">
+                  VNDB Release ID 不可重复，已被条目{' '}
+                  {detail.releaseIdConflict.name}（
+                  {detail.releaseIdConflict.uniqueId}）占用，无法批准。
+                </p>
+              )}
+              {externalDuplicates.length > 0 ? (
                 <>
                   <p>
-                    以下已发布条目使用了相同的 VNDB ID（同一 ID
+                    以下已发布条目使用了相同的外部 ID（同一 ID
                     可能属于不同版本，是否通过由审核人判断）：
                   </p>
                   <ul className="ml-5 list-disc space-y-1">
-                    {detail.vndbDuplicates.map((dup) => (
+                    {externalDuplicates.map((dup) => (
                       <li key={dup.uniqueId}>
                         <a
                           href={`/${dup.uniqueId}`}
                           className="underline underline-offset-4"
                         >
-                          {dup.name}
+                          {dup.name}（{dup.uniqueId}）
                         </a>
+                        <span className="ml-2 inline-flex flex-wrap gap-1">
+                          {dup.matchedFields.map((field) => (
+                            <Badge key={field} variant="outline">
+                              {(
+                                {
+                                  vndbId: 'VNDB ID',
+                                  bangumiId: 'Bangumi ID',
+                                  steamId: 'Steam ID'
+                                } as Record<string, string>
+                              )[field] ?? field}
+                            </Badge>
+                          ))}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -545,7 +574,7 @@ export function SubmissionInboxDetail({
               ) : null}
               {detail.duplicateConfirmed ? (
                 <p>投稿人已确认知晓上述重复并仍然提交。</p>
-              ) : detail.vndbDuplicates.length > 0 ? (
+              ) : externalDuplicates.length > 0 ? (
                 <p>{pending ? '投稿者未确认' : '投稿者当时未确认'}</p>
               ) : null}
             </section>

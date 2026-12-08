@@ -10,6 +10,7 @@ import { notificationReviewHref } from '~/utils/notificationRoutes'
 import { PatchSubmissionError } from './quota'
 import { decodePatchSubmissionPayload } from './payloadCodec'
 import type { PatchSubmissionPayload } from '~/types/api/patchSubmission'
+import { validateSoftExternalIdConfirmation } from '~/app/api/edit/duplicate/softExternalIds'
 
 interface ReviewerNotificationInput {
   event: 'submitted' | 'withdrawn'
@@ -85,12 +86,6 @@ const findOwnDuplicate = async (
       where: { vndb_relation_id: payload.vndbRelationId }
     })
   }
-  if (payload.bangumiId) {
-    hardFields.push({
-      label: 'Bangumi ID',
-      where: { bangumi_id: Number(payload.bangumiId) }
-    })
-  }
   if (payload.dlsiteCode) {
     hardFields.push({
       label: 'DLSite Code',
@@ -127,15 +122,6 @@ const findPublishedConflict = async (payload: PatchSubmissionPayload) => {
       return `Release ID 与已收录的游戏 ${patch.unique_id} 重复`
     }
   }
-  if (payload.bangumiId) {
-    const patch = await prisma.patch.findFirst({
-      where: { bangumi_id: Number(payload.bangumiId) },
-      select: { unique_id: true }
-    })
-    if (patch) {
-      return `Bangumi ID 与已收录的游戏 ${patch.unique_id} 重复`
-    }
-  }
   if (payload.dlsiteCode) {
     const patch = await prisma.patch.findFirst({
       where: { dlsite_code: payload.dlsiteCode },
@@ -146,31 +132,6 @@ const findPublishedConflict = async (payload: PatchSubmissionPayload) => {
     }
   }
   return null
-}
-
-/**
- * A shared VNDB ID is not automatically a duplicate: different releases of one
- * visual novel legitimately share it, which is why the column carries no unique
- * constraint. So it blocks only until the author confirms, exactly like the
- * direct-publish editor. Without this an entry whose VNDB ID is taken but whose
- * Release ID is empty passes every hard check and lands as a second copy of the
- * same game, because two NULL Release IDs do not collide in the composite unique
- * index.
- */
-const findUnconfirmedVndbDuplicate = async (
-  payload: PatchSubmissionPayload
-) => {
-  if (!payload.vndbId || payload.isDuplicate) {
-    return null
-  }
-  const patch = await prisma.patch.findFirst({
-    where: { vndb_id: payload.vndbId },
-    select: { unique_id: true }
-  })
-  if (!patch) {
-    return null
-  }
-  return `VNDB ID 与已收录的游戏 ${patch.unique_id} 重复, 如果这是同一游戏的不同版本, 请在 VNDB ID 处勾选确认重复后再提交`
 }
 
 /**
@@ -187,6 +148,8 @@ export const submitPatchSubmission = async (
     select: {
       status: true,
       payload: true,
+      revision: true,
+      patch_id: true,
       banner_key: true,
       user: { select: { name: true } },
       gallery: { select: { upload_status: true, display_order: true } }
@@ -246,15 +209,22 @@ export const submitPatchSubmission = async (
   if (publishedConflict) {
     return publishedConflict
   }
-  const unconfirmedVndbDuplicate = await findUnconfirmedVndbDuplicate(payload)
-  if (unconfirmedVndbDuplicate) {
-    return unconfirmedVndbDuplicate
+  const unconfirmed = await validateSoftExternalIdConfirmation(
+    {
+      ...payload,
+      excludePatchId: submission.patch_id ?? undefined
+    },
+    { allowLegacyVndb: true }
+  )
+  if (unconfirmed) {
+    return unconfirmed
   }
 
   const submitted = await prisma.patch_submission.updateMany({
     where: {
       id: submissionId,
       user_id: userId,
+      revision: submission.revision,
       status: { in: ['draft', 'changes_requested'] }
     },
     data: {
@@ -265,7 +235,7 @@ export const submitPatchSubmission = async (
     }
   })
   if (submitted.count === 0) {
-    return '投稿状态已变化, 请刷新后重试'
+    return '投稿状态或内容已变化，请刷新并重新核对后重试'
   }
 
   await notifyPatchSubmissionReviewers({

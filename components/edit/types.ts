@@ -21,6 +21,8 @@ export interface PatchFormDataShape {
   officialUrl?: string
   contentLimit?: string
   isDuplicate?: boolean
+  duplicateConfirmedKey?: string
+  fetchedExternalIds?: import('~/utils/softExternalIds').FetchedExternalIds
 }
 
 export type PatchFormDataSetter<T extends PatchFormDataShape> = (

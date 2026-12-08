@@ -21,6 +21,9 @@ let controls:
   | {
       queueSave: ReturnType<typeof usePatchSubmissionAutosave>['queueSave']
       flush: ReturnType<typeof usePatchSubmissionAutosave>['flush']
+      cancelPending: ReturnType<
+        typeof usePatchSubmissionAutosave
+      >['cancelPending']
     }
   | undefined
 
@@ -146,6 +149,35 @@ describe('usePatchSubmissionAutosave', () => {
 
     expect(result).toEqual({ ok: true })
     expect(kunFetchPutMock).not.toHaveBeenCalled()
+  })
+
+  it('cancels scheduled/queued saves and waits for the already sent save before a clear', async () => {
+    const first = deferred<{ revision: number }>()
+    kunFetchPutMock.mockReturnValueOnce(first.promise)
+    controls!.queueSave({ ...emptyPatchSubmissionPayload, name: 'sent' })
+    await act(async () => {
+      vi.advanceTimersByTime(1200)
+      await Promise.resolve()
+    })
+    controls!.queueSave({ ...emptyPatchSubmissionPayload, name: 'queued' })
+    await act(async () => {
+      vi.advanceTimersByTime(1200)
+      await Promise.resolve()
+    })
+    controls!.queueSave({ ...emptyPatchSubmissionPayload, name: 'scheduled' })
+    let finished = false
+    const cancellation = controls!.cancelPending().then(() => {
+      finished = true
+    })
+    expect(finished).toBe(false)
+    await act(async () => {
+      first.resolve({ revision: 2 })
+      await cancellation
+      vi.advanceTimersByTime(2000)
+    })
+    expect(kunFetchPutMock).toHaveBeenCalledOnce()
+    expect(usePatchSubmissionStore.getState().pendingSave).toBe(false)
+    await expect(controls!.flush()).resolves.toEqual({ ok: true })
   })
 
   it('sends the actual external fetch source and timestamp without refreshing it', async () => {

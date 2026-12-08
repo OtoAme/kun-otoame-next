@@ -20,7 +20,8 @@ const prismaMocks = vi.hoisted(() => {
 
   return {
     patch: {
-      findFirst: vi.fn()
+      findFirst: vi.fn(),
+      findMany: vi.fn()
     },
     $transaction: vi.fn((fn: (transaction: typeof tx) => Promise<unknown>) =>
       fn(tx)
@@ -95,6 +96,7 @@ describe('createGalgame timeout', () => {
     vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', 'https://img.example')
     vi.stubEnv('KUN_VISUAL_NOVEL_S3_STORAGE_PREFIX', '')
     prismaMocks.patch.findFirst.mockResolvedValue(null)
+    prismaMocks.patch.findMany.mockResolvedValue([])
     prismaMocks.$transaction.mockImplementation(
       (fn: (tx: typeof prismaMocks._tx) => Promise<unknown>) =>
         fn(prismaMocks._tx)
@@ -185,13 +187,15 @@ describe('createGalgame timeout', () => {
   })
 
   it('allows creating with a duplicate Steam ID', async () => {
-    prismaMocks.patch.findFirst.mockImplementation(
+    prismaMocks.patch.findMany.mockImplementation(
       (args: { where: unknown }) => {
         const where = args.where as { steam_id?: number }
         if (where.steam_id === 3655150) {
-          return Promise.resolve({ unique_id: 'steam123' })
+          return Promise.resolve([
+            { id: 1, unique_id: 'steam123', name: 'Bundle' }
+          ])
         }
-        return Promise.resolve(null)
+        return Promise.resolve([])
       }
     )
 
@@ -199,7 +203,9 @@ describe('createGalgame timeout', () => {
       createGalgame(
         {
           ...createInput,
-          steamId: '3655150'
+          steamId: '3655150',
+          isDuplicate: 'true',
+          duplicateConfirmedKey: '["","","3655150"]'
         },
         1
       )
@@ -221,13 +227,15 @@ describe('createGalgame timeout', () => {
   })
 
   it('returns a user-visible error before creating with a duplicate Bangumi ID', async () => {
-    prismaMocks.patch.findFirst.mockImplementation(
+    prismaMocks.patch.findMany.mockImplementation(
       (args: { where: unknown }) => {
         const where = args.where as { bangumi_id?: number }
         if (where.bangumi_id === 172612) {
-          return Promise.resolve({ unique_id: 'bangumi1' })
+          return Promise.resolve([
+            { id: 2, unique_id: 'bangumi1', name: 'Existing' }
+          ])
         }
-        return Promise.resolve(null)
+        return Promise.resolve([])
       }
     )
 
@@ -239,29 +247,58 @@ describe('createGalgame timeout', () => {
         },
         1
       )
-    ).resolves.toBe('Bangumi ID 与游戏 ID 为 bangumi1 的游戏重复')
+    ).resolves.toContain('勾选确认')
 
     expect(prismaMocks.$transaction).not.toHaveBeenCalled()
   })
 
-  it('turns a Bangumi unique constraint race into a user-visible error', async () => {
+  it('accepts a shared Bangumi subject only with its exact confirmation key', async () => {
+    prismaMocks.patch.findMany.mockResolvedValue([
+      { id: 1, unique_id: 'shared01', name: 'Shared' }
+    ])
+    await expect(
+      createGalgame(
+        {
+          ...createInput,
+          bangumiId: '42',
+          isDuplicate: 'true',
+          duplicateConfirmedKey: '["","41",""]'
+        },
+        1
+      )
+    ).resolves.toContain('勾选确认')
+    expect(uploadPatchBannerMock).not.toHaveBeenCalled()
+    await expect(
+      createGalgame(
+        {
+          ...createInput,
+          bangumiId: '42',
+          isDuplicate: 'true',
+          duplicateConfirmedKey: '["","42",""]'
+        },
+        1
+      )
+    ).resolves.toMatchObject({ patchId: 649 })
+  })
+
+  it('turns a Release ID unique constraint race into a user-visible error', async () => {
     prismaMocks.patch.findFirst
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ unique_id: 'bangumi1' })
     prismaMocks.$transaction.mockRejectedValue({
       code: 'P2002',
-      meta: { target: ['bangumi_id'] }
+      meta: { target: ['vndb_relation_id'] }
     })
 
     await expect(
       createGalgame(
         {
           ...createInput,
-          bangumiId: '172612'
+          vndbRelationId: 'r12'
         },
         1
       )
-    ).resolves.toBe('Bangumi ID 与游戏 ID 为 bangumi1 的游戏重复')
+    ).resolves.toBe('Release ID 与游戏 ID 为 bangumi1 的游戏重复')
   })
 
   it('returns the committed patch and original reward balance when company resolution is ambiguous', async () => {

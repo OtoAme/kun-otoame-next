@@ -76,20 +76,8 @@ async function syncBangumiId() {
 
   console.log(`找到 ${patches.length} 个没有 bangumi_id 的 patch`)
 
-  const existingBangumiIds = new Set(
-    (
-      await prisma.patch.findMany({
-        where: { bangumi_id: { not: null } },
-        select: { bangumi_id: true }
-      })
-    ).map((p) => p.bangumi_id!)
-  )
-
-  console.log(`已有 ${existingBangumiIds.size} 个 bangumi_id 被占用`)
-
   let matchCount = 0
   let noMatchCount = 0
-  let skipCount = 0
   let failCount = 0
 
   console.log('\nStep 2: 逐个搜索并匹配...')
@@ -120,22 +108,14 @@ async function syncBangumiId() {
         continue
       }
 
-      if (existingBangumiIds.has(match.id)) {
-        skipCount++
-        console.log(
-          `[${i + 1}/${patches.length}] ${patch.unique_id} "${patch.name}": ` +
-            `bangumi_id=${match.id} 已被其他 patch 占用，跳过`
-        )
-        await sleep(REQUEST_DELAY)
-        continue
-      }
+      // Distinct local versions may share the exact same upstream subject.
+      // The exact name/alias matching above still decides whether to associate.
 
       await prisma.patch.update({
         where: { id: patch.id },
         data: { bangumi_id: match.id }
       })
 
-      existingBangumiIds.add(match.id)
       matchCount++
       console.log(
         `[${i + 1}/${patches.length}] ${patch.unique_id} "${patch.name}" => ` +
@@ -155,7 +135,6 @@ async function syncBangumiId() {
   console.log(`\n同步完成:`)
   console.log(`  匹配成功: ${matchCount}`)
   console.log(`  无匹配: ${noMatchCount}`)
-  console.log(`  ID 冲突跳过: ${skipCount}`)
   console.log(`  失败: ${failCount}`)
   console.log(`  总计: ${patches.length}`)
 }

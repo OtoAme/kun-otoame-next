@@ -70,6 +70,11 @@ export type CompanyCandidate = z.infer<typeof companyCandidateSchema>
 export const companyCandidateSnapshotSchema = z
   .object({
     lookupId: z.string().trim().min(1).max(COMPANY_IDENTITY_VALUE_MAX_LENGTH),
+    /** Last release used to import this work; only a safe editor reminder. */
+    releaseLookupId: z
+      .string()
+      .regex(/^r\d+$/)
+      .optional(),
     fetchedAt: z.string().datetime(),
     candidates: z
       .array(companyCandidateSchema)

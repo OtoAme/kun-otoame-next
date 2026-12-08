@@ -84,7 +84,6 @@ describe('unique external id lookups', () => {
     })
 
     const duplicate = await findFirstUniqueExternalIdDuplicate({
-      bangumiId: '1',
       vndbRelationId: 'r1'
     })
     expect(duplicate).toEqual({

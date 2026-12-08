@@ -339,6 +339,15 @@ describe('approval external-id conflict', () => {
     )
   })
 
+  it.each(['unique_id', 'bangumi_id'])(
+    'does not misreport unrelated or removed %s uniqueness as a game external-ID conflict',
+    async (target) => {
+      const error = p2002([target])
+      publishSubmissionCoreMock.mockRejectedValue(error)
+      await expect(approvePatchSubmission(1, admin, false)).rejects.toBe(error)
+    }
+  )
+
   it('restarts the whole approval transaction after a target company identity conflict', async () => {
     publishSubmissionCoreMock
       .mockRejectedValueOnce(p2002(['normalized_name']))

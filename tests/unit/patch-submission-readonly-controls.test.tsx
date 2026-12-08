@@ -14,10 +14,17 @@ const fetchMocks = vi.hoisted(() => ({
 
 const editorMocks = vi.hoisted(() => ({
   payloadFlush: vi.fn(),
-  orderFlush: vi.fn()
+  orderFlush: vi.fn(),
+  cancelPending: vi.fn(),
+  clearStorage: vi.fn()
+}))
+vi.mock('~/utils/patchSubmissionUploadDraft', () => ({
+  clearPatchSubmissionDraftStorage: editorMocks.clearStorage
 }))
 
-vi.mock('~/components/message/NotificationTargetReady', () => ({ NotificationTargetReady: () => null }))
+vi.mock('~/components/message/NotificationTargetReady', () => ({
+  NotificationTargetReady: () => null
+}))
 vi.mock('~/utils/kunFetch', () => ({
   kunFetchGet: fetchMocks.get,
   kunFetchPost: fetchMocks.post,
@@ -288,12 +295,16 @@ vi.mock('~/components/submission/SubmissionPreview', () => ({
 vi.mock('~/hooks/usePatchSubmissionAutosave', () => ({
   usePatchSubmissionAutosave: () => ({
     queueSave: vi.fn(),
-    flush: editorMocks.payloadFlush
+    flush: editorMocks.payloadFlush,
+    cancelPending: editorMocks.cancelPending
   })
 }))
 
 import { SubmissionEditor } from '~/components/submission/SubmissionEditor'
-import { usePatchSubmissionStore } from '~/store/patchSubmissionStore'
+import {
+  usePatchSubmissionStore,
+  emptyPatchSubmissionPayload
+} from '~/store/patchSubmissionStore'
 
 const rejectedSubmission: PatchSubmission = {
   id: 41,
@@ -536,6 +547,51 @@ describe('draft submission order synchronization', () => {
     expect(editorMocks.orderFlush).toHaveBeenCalledOnce()
     expect(fetchMocks.post).not.toHaveBeenCalled()
     expect(submitButton()?.disabled).toBe(false)
+  })
+
+  it('cancels clear without any server or browser-storage writes', async () => {
+    await act(async () => {
+      root.render(<SubmissionEditor submission={draftSubmission} />)
+    })
+    await press('清除信息')
+    expect(dom.window.document.body.textContent).toContain(
+      '草稿、投稿状态和押金均保留'
+    )
+    await press('取消')
+    expect(fetchMocks.post).not.toHaveBeenCalled()
+    expect(editorMocks.cancelPending).not.toHaveBeenCalled()
+    expect(editorMocks.clearStorage).not.toHaveBeenCalled()
+    expect(usePatchSubmissionStore.getState().payload.name).toBe(
+      draftSubmission.payload.name
+    )
+  })
+
+  it('waits for sent saves, clears in place and resets local cover/gallery state only after confirmation', async () => {
+    fetchMocks.post.mockResolvedValue({
+      ...draftSubmission,
+      revision: 3,
+      payload: emptyPatchSubmissionPayload,
+      fetchedExternalIds: {},
+      bannerUrl: null,
+      gallery: []
+    })
+    await act(async () => {
+      root.render(<SubmissionEditor submission={draftSubmission} />)
+    })
+    await press('选择封面')
+    await press('清除信息')
+    expect(fetchMocks.post).not.toHaveBeenCalled()
+    await press('确认清除')
+    expect(editorMocks.cancelPending).toHaveBeenCalledBefore(fetchMocks.post)
+    expect(fetchMocks.post).toHaveBeenCalledWith('/patch-submission/42/clear')
+    expect(editorMocks.clearStorage).toHaveBeenCalledWith(42)
+    expect(usePatchSubmissionStore.getState()).toMatchObject({
+      revision: 3,
+      payload: { name: '', isDuplicate: false },
+      gallery: [],
+      bannerUrl: null
+    })
+    expect(editorMocks.payloadFlush).not.toHaveBeenCalled()
   })
 
   it('uses the authenticated submission endpoint for all external fetches', async () => {

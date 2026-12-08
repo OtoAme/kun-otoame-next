@@ -27,6 +27,11 @@ import type {
 
 const vndbRequestSchema = z.object({
   source: z.literal('vndb'),
+  relationId: z
+    .string()
+    .regex(/^r\d+$/i)
+    .transform((value) => value.toLowerCase())
+    .optional(),
   lookupId: z
     .string()
     .trim()
@@ -220,11 +225,13 @@ export const savePatchSubmissionCompanyCandidateSnapshot = async (input: {
   lookupId: string
   candidates: CompanyCandidate[]
   fetchedAt?: Date
+  releaseLookupId?: string
 }) => {
   const snapshotResult = companyCandidateSnapshotSchema.safeParse({
     lookupId: input.lookupId,
     fetchedAt: (input.fetchedAt ?? new Date()).toISOString(),
-    candidates: input.candidates
+    candidates: input.candidates,
+    ...(input.releaseLookupId ? { releaseLookupId: input.releaseLookupId } : {})
   })
   if (
     !snapshotResult.success ||
@@ -260,10 +267,28 @@ export const savePatchSubmissionCompanyCandidateSnapshot = async (input: {
       )
     }
 
+    const previousVndb =
+      submission.company_candidates &&
+      typeof submission.company_candidates === 'object' &&
+      !Array.isArray(submission.company_candidates)
+        ? companyCandidateSnapshotSchema.safeParse(
+            submission.company_candidates.vndb
+          )
+        : null
+    const snapshot =
+      input.source === 'vndb' &&
+      !snapshotResult.data.releaseLookupId &&
+      previousVndb?.success &&
+      previousVndb.data.releaseLookupId
+        ? {
+            ...snapshotResult.data,
+            releaseLookupId: previousVndb.data.releaseLookupId
+          }
+        : snapshotResult.data
     const merged = mergeCompanyCandidateSnapshot(
       submission.company_candidates,
       input.source,
-      snapshotResult.data
+      snapshot
     )
     await tx.patch_submission.update({
       where: { id: input.submissionId },
@@ -286,7 +311,10 @@ export const fetchAndSavePatchSubmissionExternalData = async (input: {
     userId: input.userId,
     source: input.request.source,
     lookupId: input.request.lookupId,
-    candidates: fetched.candidates
+    candidates: fetched.candidates,
+    ...(input.request.source === 'vndb' && input.request.relationId
+      ? { releaseLookupId: input.request.relationId }
+      : {})
   })
   return fetched.data
 }

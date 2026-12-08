@@ -9,7 +9,9 @@ globalThis.React = React
 const stateChangedMessage = '投稿已被撤回或处理, 请刷新后重试'
 
 const routerMock = vi.hoisted(() => ({ refresh: vi.fn() }))
-vi.mock('~/components/message/NotificationTargetReady', () => ({ NotificationTargetReady: () => null }))
+vi.mock('~/components/message/NotificationTargetReady', () => ({
+  NotificationTargetReady: () => null
+}))
 vi.mock('@bprogress/next', () => ({ useRouter: () => routerMock }))
 
 const fetchMock = vi.hoisted(() => vi.fn())
@@ -377,7 +379,25 @@ describe('AdminSubmissionDetail duplicate panel', () => {
 
     expect(document.querySelector('.border-warning-200')).not.toBeNull()
     expect(document.querySelector('[data-color="danger"]')).not.toBeNull()
-    expect(document.body.textContent).toContain('VNDB ID 与现有条目重复')
+    expect(document.body.textContent).toContain('外部 ID 重复警告')
+  })
+
+  it('labels Bangumi/Steam soft matches separately from an occupied Release ID', async () => {
+    const document = await renderWith({
+      externalDuplicates: [
+        {
+          uniqueId: 'shared01',
+          name: 'Shared shop',
+          matchedFields: ['bangumiId', 'steamId']
+        }
+      ],
+      releaseIdConflict: { uniqueId: 'release1', name: 'Reserved release' },
+      duplicateConfirmed: true
+    })
+    expect(document.body.textContent).toContain('Bangumi ID')
+    expect(document.body.textContent).toContain('Steam ID')
+    expect(document.body.textContent).toContain('Release ID 不可重复')
+    expect(document.querySelector('a[href="/shared01"]')).not.toBeNull()
   })
 
   it('demotes the collision to history once the submission is published', async () => {
@@ -390,7 +410,7 @@ describe('AdminSubmissionDetail duplicate panel', () => {
     expect(document.querySelector('.border-warning-200')).toBeNull()
     expect(document.querySelector('[data-color="danger"]')).toBeNull()
     expect(document.querySelector('[data-color="default"]')).not.toBeNull()
-    expect(document.body.textContent).toContain('共用此 VNDB ID 的其他条目')
+    expect(document.body.textContent).toContain('共用此外部 ID 的其他条目')
     expect(publishedLink(document)?.getAttribute('href')).toBe('/BBB')
   })
 

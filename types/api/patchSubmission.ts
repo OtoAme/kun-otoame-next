@@ -44,8 +44,9 @@ export interface PatchSubmissionPayload {
   tag: string[]
   released: string
   contentLimit: string
-  /** Author confirmed a shared VNDB ID is a different release of the same game. */
+  /** Author acknowledged the currently shared VNDB/Bangumi/Steam IDs. */
   isDuplicate: boolean
+  duplicateConfirmedKey?: string
 }
 
 export interface PatchSubmissionGalleryImage {
@@ -72,6 +73,7 @@ export interface PatchSubmission {
   bannerUrl: string | null
   externalSource: string | null
   externalFetchedAt: string | null
+  fetchedExternalIds?: import('~/utils/softExternalIds').FetchedExternalIds
   gallery: PatchSubmissionGalleryImage[]
   submittedAt: string | null
   created: string

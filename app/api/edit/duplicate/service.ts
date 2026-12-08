@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { prisma } from '~/prisma/index'
 import { duplicateSchema } from '~/validations/edit'
-import { findPatchByExternalId } from '../uniqueExternalIds'
+import { findSoftExternalIdDuplicates } from './softExternalIds'
 
 export const duplicate = async (input: z.infer<typeof duplicateSchema>) => {
   const vndbId = input.vndbId?.toLowerCase()
@@ -14,13 +14,20 @@ export const duplicate = async (input: z.infer<typeof duplicateSchema>) => {
   const excludeCurrentPatch = excludeId ? { id: { not: excludeId } } : {}
 
   const matchedFields: string[] = []
-  const duplicates: { uniqueId: string; name: string }[] = []
+  const duplicates: {
+    uniqueId: string
+    name: string
+    matchedFields: string[]
+  }[] = []
   const seenIds = new Set<string>()
 
-  const addResult = (uniqueId: string, name: string) => {
+  const addResult = (uniqueId: string, name: string, fields: string[]) => {
     if (!seenIds.has(uniqueId)) {
       seenIds.add(uniqueId)
-      duplicates.push({ uniqueId, name })
+      duplicates.push({ uniqueId, name, matchedFields: fields })
+    } else {
+      const item = duplicates.find((item) => item.uniqueId === uniqueId)!
+      item.matchedFields = [...new Set([...item.matchedFields, ...fields])]
     }
   }
 
@@ -32,7 +39,7 @@ export const duplicate = async (input: z.infer<typeof duplicateSchema>) => {
     })
     if (patch) {
       matchedFields.push('vndbRelationId')
-      addResult(patch.unique_id, patch.name)
+      addResult(patch.unique_id, patch.name, ['vndbRelationId'])
     }
   }
 
@@ -44,40 +51,19 @@ export const duplicate = async (input: z.infer<typeof duplicateSchema>) => {
     })
     if (patch) {
       matchedFields.push('dlsiteCode')
-      addResult(patch.unique_id, patch.name)
+      addResult(patch.unique_id, patch.name, ['dlsiteCode'])
     }
   }
 
-  // bangumiId remains hard-unique; steamId is a soft duplicate hint.
-  const bangumiPatch = await findPatchByExternalId(
-    'bangumiId',
+  const soft = await findSoftExternalIdDuplicates({
+    vndbId,
     bangumiId,
-    excludeId
-  )
-  if (bangumiPatch) {
-    matchedFields.push('bangumiId')
-    addResult(bangumiPatch.unique_id, bangumiPatch.name ?? '')
-  }
-
-  const steamPatch = await findPatchByExternalId('steamId', steamId, excludeId)
-  if (steamPatch) {
-    matchedFields.push('steamId')
-    addResult(steamPatch.unique_id, steamPatch.name ?? '')
-  }
-
-  // vndbId: soft, can repeat — return ALL matches
-  if (vndbId) {
-    const patches = await prisma.patch.findMany({
-      where: { vndb_id: vndbId, ...excludeCurrentPatch },
-      select: { unique_id: true, name: true },
-      take: 20
-    })
-    if (patches.length > 0) {
-      matchedFields.push('vndbId')
-      for (const p of patches) {
-        addResult(p.unique_id, p.name)
-      }
-    }
+    steamId,
+    excludePatchId: excludeId
+  })
+  for (const item of soft.duplicates) {
+    matchedFields.push(...item.matchedFields)
+    addResult(item.uniqueId, item.name, item.matchedFields)
   }
 
   // title / alias match
@@ -98,15 +84,17 @@ export const duplicate = async (input: z.infer<typeof duplicateSchema>) => {
     })
     if (patch) {
       matchedFields.push('title')
-      addResult(patch.unique_id, patch.name)
+      addResult(patch.unique_id, patch.name, ['title'])
     }
   }
 
   if (duplicates.length > 0) {
     return {
       uniqueId: duplicates[0].uniqueId,
-      matchedFields,
-      duplicates
+      matchedFields: [...new Set(matchedFields)],
+      duplicates,
+      softDuplicateTotal: soft.total,
+      softDuplicatesTruncated: soft.truncated
     }
   }
 

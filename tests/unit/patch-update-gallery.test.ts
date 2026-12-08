@@ -17,6 +17,7 @@ const prismaMocks = vi.hoisted(() => {
     patch: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
+      findMany: vi.fn(),
       update: vi.fn()
     },
     patch_alias: tx.patch_alias,
@@ -129,6 +130,7 @@ describe('patch update gallery metadata', () => {
       banner: 'https://img.example/patch/123/banner/banner.avif'
     })
     prismaMocks.patch.findFirst.mockResolvedValue(null)
+    prismaMocks.patch.findMany.mockResolvedValue([])
     prismaMocks.patch.update.mockResolvedValue({})
     prismaMocks.patch_alias.deleteMany.mockResolvedValue({})
     prismaMocks.patch_alias.createMany.mockResolvedValue({})
@@ -291,15 +293,19 @@ describe('patch update gallery metadata', () => {
 
   it('persists the rewritten banner URL with an automatically added environment prefix', async () => {
     vi.stubEnv('KUN_VISUAL_NOVEL_S3_STORAGE_PREFIX', 'worktrees/wt-a')
-    await updateGalgame({
-      ...createUpdateInput(),
-      banner: new File([Buffer.from('banner')], 'banner.png')
-    }, 1)
+    await updateGalgame(
+      {
+        ...createUpdateInput(),
+        banner: new File([Buffer.from('banner')], 'banner.png')
+      },
+      1
+    )
 
     expect(prismaMocks._tx.patch.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          banner: 'https://img.example/worktrees/wt-a/patch/123/banner/banner.avif'
+          banner:
+            'https://img.example/worktrees/wt-a/patch/123/banner/banner.avif'
         })
       })
     )
@@ -350,13 +356,15 @@ describe('patch update gallery metadata', () => {
   })
 
   it('allows rewriting with a duplicate Steam ID', async () => {
-    prismaMocks.patch.findFirst.mockImplementation(
+    prismaMocks.patch.findMany.mockImplementation(
       (args: { where: unknown }) => {
         const where = args.where as { steam_id?: number }
         if (where.steam_id === 3655150) {
-          return Promise.resolve({ id: 456, unique_id: 'steam123' })
+          return Promise.resolve([
+            { id: 456, unique_id: 'steam123', name: 'Existing' }
+          ])
         }
-        return Promise.resolve(null)
+        return Promise.resolve([])
       }
     )
 
@@ -364,7 +372,9 @@ describe('patch update gallery metadata', () => {
       updateGalgame(
         {
           ...createUpdateInput(),
-          steamId: '3655150'
+          steamId: '3655150',
+          isDuplicate: 'true',
+          duplicateConfirmedKey: '["","","3655150"]'
         },
         1
       )
@@ -381,13 +391,15 @@ describe('patch update gallery metadata', () => {
   })
 
   it('returns a user-visible error before rewriting with a duplicate Bangumi ID', async () => {
-    prismaMocks.patch.findFirst.mockImplementation(
+    prismaMocks.patch.findMany.mockImplementation(
       (args: { where: unknown }) => {
         const where = args.where as { bangumi_id?: number }
         if (where.bangumi_id === 172612) {
-          return Promise.resolve({ id: 456, unique_id: 'bangumi1' })
+          return Promise.resolve([
+            { id: 456, unique_id: 'bangumi1', name: 'Existing' }
+          ])
         }
-        return Promise.resolve(null)
+        return Promise.resolve([])
       }
     )
 
@@ -399,29 +411,52 @@ describe('patch update gallery metadata', () => {
         },
         1
       )
-    ).resolves.toBe('Bangumi ID 与游戏 ID 为 bangumi1 的游戏重复')
+    ).resolves.toContain('勾选确认')
 
     expect(prismaMocks.patch.update).not.toHaveBeenCalled()
   })
 
-  it('turns a Bangumi unique constraint race into a user-visible rewrite error', async () => {
+  it('lets ordinary content edits retain historical shared IDs without another acknowledgement', async () => {
+    prismaMocks.patch.findUnique.mockResolvedValue({
+      id: 123,
+      unique_id: 'patch-unique',
+      vndb_id: 'v1',
+      bangumi_id: 42,
+      steam_id: 20
+    })
+    await expect(
+      updateGalgame(
+        {
+          ...createUpdateInput(),
+          vndbId: 'v1',
+          bangumiId: '42',
+          steamId: '20'
+        },
+        1
+      )
+    ).resolves.toEqual({ warnings: [] })
+    expect(prismaMocks.patch.findMany).not.toHaveBeenCalled()
+    expect(prismaMocks.patch.update).toHaveBeenCalled()
+  })
+
+  it('turns a Release ID unique constraint race into a user-visible rewrite error', async () => {
     prismaMocks.patch.findFirst
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ id: 456, unique_id: 'bangumi1' })
     prismaMocks.patch.update.mockRejectedValue({
       code: 'P2002',
-      meta: { target: ['bangumi_id'] }
+      meta: { target: ['vndb_relation_id'] }
     })
 
     await expect(
       updateGalgame(
         {
           ...createUpdateInput(),
-          bangumiId: '172612'
+          vndbRelationId: 'r12'
         },
         1
       )
-    ).resolves.toBe('Bangumi ID 与游戏 ID 为 bangumi1 的游戏重复')
+    ).resolves.toBe('Release ID 与游戏 ID 为 bangumi1 的游戏重复')
   })
 
   it('returns a committed rewrite with a warning when company resolution is ambiguous', async () => {

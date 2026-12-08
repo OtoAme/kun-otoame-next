@@ -31,16 +31,19 @@ describe('edit duplicate service', () => {
     expect(result).toEqual({})
     expect(prismaMocks.patch.findMany).toHaveBeenCalledWith({
       where: { vndb_id: 'v123', id: { not: 10 } },
-      select: { unique_id: true, name: true },
-      take: 20
+      select: { id: true, unique_id: true, name: true },
+      orderBy: { id: 'asc' }
     })
   })
 
   it('checks Steam ID duplicates', async () => {
-    prismaMocks.patch.findFirst.mockResolvedValue({
-      unique_id: 'steam123',
-      name: 'Steam Duplicate'
-    })
+    prismaMocks.patch.findMany.mockResolvedValue([
+      {
+        id: 1,
+        unique_id: 'steam123',
+        name: 'Steam Duplicate'
+      }
+    ])
 
     const result = await duplicate({
       steamId: '3655150'
@@ -49,19 +52,31 @@ describe('edit duplicate service', () => {
     expect(result).toEqual({
       uniqueId: 'steam123',
       matchedFields: ['steamId'],
-      duplicates: [{ uniqueId: 'steam123', name: 'Steam Duplicate' }]
+      duplicates: [
+        {
+          uniqueId: 'steam123',
+          name: 'Steam Duplicate',
+          matchedFields: ['steamId']
+        }
+      ],
+      softDuplicateTotal: 1,
+      softDuplicatesTruncated: false
     })
-    expect(prismaMocks.patch.findFirst).toHaveBeenCalledWith({
+    expect(prismaMocks.patch.findMany).toHaveBeenCalledWith({
       where: { steam_id: 3655150 },
-      select: { unique_id: true, name: true }
+      select: { id: true, unique_id: true, name: true },
+      orderBy: { id: 'asc' }
     })
   })
 
   it('checks Bangumi ID duplicates', async () => {
-    prismaMocks.patch.findFirst.mockResolvedValue({
-      unique_id: 'bangumi1',
-      name: 'Bangumi Duplicate'
-    })
+    prismaMocks.patch.findMany.mockResolvedValue([
+      {
+        id: 1,
+        unique_id: 'bangumi1',
+        name: 'Bangumi Duplicate'
+      }
+    ])
 
     const result = await duplicate({
       bangumiId: '172612'
@@ -70,11 +85,20 @@ describe('edit duplicate service', () => {
     expect(result).toEqual({
       uniqueId: 'bangumi1',
       matchedFields: ['bangumiId'],
-      duplicates: [{ uniqueId: 'bangumi1', name: 'Bangumi Duplicate' }]
+      duplicates: [
+        {
+          uniqueId: 'bangumi1',
+          name: 'Bangumi Duplicate',
+          matchedFields: ['bangumiId']
+        }
+      ],
+      softDuplicateTotal: 1,
+      softDuplicatesTruncated: false
     })
-    expect(prismaMocks.patch.findFirst).toHaveBeenCalledWith({
+    expect(prismaMocks.patch.findMany).toHaveBeenCalledWith({
       where: { bangumi_id: 172612 },
-      select: { unique_id: true, name: true }
+      select: { id: true, unique_id: true, name: true },
+      orderBy: { id: 'asc' }
     })
   })
 })

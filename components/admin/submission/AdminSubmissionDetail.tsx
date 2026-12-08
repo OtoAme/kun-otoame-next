@@ -113,6 +113,12 @@ export const AdminSubmissionDetail = ({
   const isSelfReview = reviewerId === submission.author.id
   const canOverrideSelfReview = isSelfReview && reviewerRole >= 4
   const isPendingReview = submission.status === 'pending'
+  const externalDuplicates =
+    submission.externalDuplicates ??
+    submission.vndbDuplicates.map((item) => ({
+      ...item,
+      matchedFields: ['vndbId']
+    }))
   const companyDiagnostics = preview?.companyDiagnostics
   const hasCompanyAmbiguity = Boolean(companyDiagnostics?.ambiguities.length)
 
@@ -238,7 +244,18 @@ export const AdminSubmissionDetail = ({
         </CardBody>
       </Card>
 
-      {submission.vndbDuplicates.length > 0 && (
+      {submission.releaseIdConflict && (
+        <Card className="border border-danger-300">
+          <CardBody>
+            <p role="alert">
+              VNDB Release ID 不可重复，已被条目{' '}
+              {submission.releaseIdConflict.name}（
+              {submission.releaseIdConflict.uniqueId}）占用。
+            </p>
+          </CardBody>
+        </Card>
+      )}
+      {externalDuplicates.length > 0 && (
         <Card
           className={
             isPendingReview
@@ -249,8 +266,8 @@ export const AdminSubmissionDetail = ({
           <CardHeader className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-medium">
               {isPendingReview
-                ? 'VNDB ID 与现有条目重复'
-                : '共用此 VNDB ID 的其他条目'}
+                ? '外部 ID 重复警告'
+                : '共用此外部 ID 的其他条目'}
             </h2>
             <Chip
               size="sm"
@@ -275,11 +292,11 @@ export const AdminSubmissionDetail = ({
           <CardBody className="space-y-2 text-sm">
             <p className="text-default-500">
               {isPendingReview
-                ? '同一游戏的不同版本可以共用 VNDB ID, 请核对下列条目后判断是否重复收录。'
-                : '以下条目与该投稿使用相同 VNDB ID, 供复查历史结论参考。'}
+                ? '不同版本、FD 或合集可以共用外部 ID，请核对下列条目后判断是否重复收录。'
+                : '以下条目与该投稿使用相同外部 ID，供复查历史结论参考。'}
             </p>
             <div className="flex flex-wrap gap-2">
-              {submission.vndbDuplicates.map((patch) => (
+              {externalDuplicates.map((patch) => (
                 <Button
                   key={patch.uniqueId}
                   as={Link}
@@ -288,7 +305,18 @@ export const AdminSubmissionDetail = ({
                   size="sm"
                   variant="flat"
                 >
-                  {patch.name || patch.uniqueId}
+                  {patch.name || patch.uniqueId}（{patch.uniqueId}）
+                  {patch.matchedFields.map((field) => (
+                    <Chip key={field} size="sm" variant="flat">
+                      {(
+                        {
+                          vndbId: 'VNDB ID',
+                          bangumiId: 'Bangumi ID',
+                          steamId: 'Steam ID'
+                        } as Record<string, string>
+                      )[field] ?? field}
+                    </Chip>
+                  ))}
                 </Button>
               ))}
             </div>
@@ -465,6 +493,7 @@ export const AdminSubmissionDetail = ({
                 variant="flat"
                 isDisabled={
                   hasCompanyAmbiguity ||
+                  Boolean(submission.releaseIdConflict) ||
                   (isSelfReview &&
                     (!canOverrideSelfReview || !overrideSelfReview))
                 }
