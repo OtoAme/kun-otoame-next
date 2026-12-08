@@ -7,7 +7,7 @@ import toast from 'react-hot-toast'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { checkSoftDuplicateFetch } from '~/hooks/useSoftDuplicateConfirmation'
 import { useExternalDataRequest } from '~/hooks/useExternalDataRequest'
-import type { SoftExternalIds } from '~/utils/softExternalIds'
+import type { BeforeExternalFetch } from '~/utils/softExternalIds'
 import { FetchPreview } from '~/components/edit/components/FetchPreview'
 import {
   normalizeBangumiIdInput,
@@ -32,7 +32,7 @@ interface Props<T extends PatchFormDataShape> {
   setData: PatchFormDataSetter<T>
   excludeId?: number
   onExternalFetched?: (source: 'bangumi', id?: string) => void
-  beforeExternalFetch?: (input: SoftExternalIds) => Promise<boolean>
+  beforeExternalFetch?: BeforeExternalFetch
   fetchData?: (bangumiId: string) => Promise<BangumiDetailsResponse | string>
   isReadOnly?: boolean
 }
@@ -56,7 +56,7 @@ export const BangumiInput = <T extends PatchFormDataShape>({
 
   const handleFetch = async () => {
     if (isReadOnly) return
-    const isCurrent = beginRequest()
+    let isCurrent = beginRequest()
 
     const rawInput = normalizeBangumiIdInput(data.bangumiId)
     if (!rawInput) {
@@ -70,10 +70,21 @@ export const BangumiInput = <T extends PatchFormDataShape>({
     }
 
     const nextIds = { ...data, bangumiId: rawInput }
+    if (data.bangumiId !== rawInput) {
+      setData((current) => ({ ...current, bangumiId: rawInput }))
+      isCurrent = beginRequest(nextIds)
+    }
     if (
       !(await (beforeExternalFetch
-        ? beforeExternalFetch(nextIds)
-        : checkSoftDuplicateFetch(nextIds, excludeId))) ||
+        ? beforeExternalFetch(nextIds, {
+            field: 'bangumiId',
+            actionLabel: '获取 Bangumi 数据'
+          })
+        : checkSoftDuplicateFetch(
+            nextIds,
+            { field: 'bangumiId', actionLabel: '获取 Bangumi 数据' },
+            excludeId
+          ))) ||
       !isCurrent()
     )
       return

@@ -5,7 +5,7 @@ import toast from 'react-hot-toast'
 import { fetchVNDBDetails } from '~/utils/vndb'
 import { checkSoftDuplicateFetch } from '~/hooks/useSoftDuplicateConfirmation'
 import { useExternalDataRequest } from '~/hooks/useExternalDataRequest'
-import type { SoftExternalIds } from '~/utils/softExternalIds'
+import type { BeforeExternalFetch } from '~/utils/softExternalIds'
 import { normalizeVndbIdInput, parseVndbIdInput } from '~/utils/externalIds'
 import type { ClipboardEvent } from 'react'
 import type {
@@ -19,7 +19,7 @@ interface Props<T extends PatchFormDataShape> {
   data: T
   setData: PatchFormDataSetter<T>
   onExternalFetched?: (source: 'vndb', id?: string) => void
-  beforeExternalFetch?: (input: SoftExternalIds) => Promise<boolean>
+  beforeExternalFetch?: BeforeExternalFetch
   fetchDetails?: (vndbId: string) => Promise<VndbDetailsResponse | string>
   excludeId?: number
   isReadOnly?: boolean
@@ -39,7 +39,7 @@ export const VNDBInput = <T extends PatchFormDataShape>({
 
   const handleFetchData = async () => {
     if (isReadOnly) return
-    const isCurrent = beginRequest()
+    let isCurrent = beginRequest()
 
     const rawInput = normalizeVndbIdInput(data.vndbId ?? '')
     if (!rawInput) {
@@ -54,10 +54,21 @@ export const VNDBInput = <T extends PatchFormDataShape>({
     }
 
     const nextIds = { ...data, vndbId: normalizedInput }
+    if (data.vndbId !== normalizedInput) {
+      setData((current) => ({ ...current, vndbId: normalizedInput }))
+      isCurrent = beginRequest(nextIds)
+    }
     if (
       !(await (beforeExternalFetch
-        ? beforeExternalFetch(nextIds)
-        : checkSoftDuplicateFetch(nextIds, excludeId))) ||
+        ? beforeExternalFetch(nextIds, {
+            field: 'vndbId',
+            actionLabel: '获取 VNDB 数据'
+          })
+        : checkSoftDuplicateFetch(
+            nextIds,
+            { field: 'vndbId', actionLabel: '获取 VNDB 数据' },
+            excludeId
+          ))) ||
       !isCurrent()
     )
       return

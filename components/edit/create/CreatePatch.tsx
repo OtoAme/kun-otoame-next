@@ -37,13 +37,19 @@ export const CreatePatch = () => {
   const confirmation = useSoftDuplicateConfirmation(
     data,
     (isDuplicate, duplicateConfirmedKey) =>
-      setData((current) => ({ ...current, isDuplicate, duplicateConfirmedKey }))
+      setData((current) => ({
+        ...current,
+        isDuplicate,
+        duplicateConfirmedKey
+      })),
+    { resetKey: draftResetKey }
   )
   const markFetched = (
     source: 'vndb' | 'bangumi' | 'steam',
     id?: string,
     relationId?: string
-  ) =>
+  ) => {
+    confirmation.clearBlockedFetch(source, relationId)
     setData((current) => ({
       ...current,
       fetchedExternalIds: {
@@ -52,6 +58,7 @@ export const CreatePatch = () => {
         ...(relationId ? { vndbRelationId: relationId } : {})
       }
     }))
+  }
 
   return (
     <form className="w-full max-w-5xl py-4 mx-auto">
@@ -69,12 +76,20 @@ export const CreatePatch = () => {
 
             <p className="mt-2">
               VNDB ID、Bangumi ID 和 Steam ID 可以由不同版本、FD
-              或合集共用；与已收录条目重复时，请先在下方勾选确认，再获取资料和发布。Release
+              或合集共用；与已收录条目重复时，请先勾选确认，再获取资料和发布。Release
               ID 不可重复。
             </p>
           </div>
         </CardHeader>
         <CardBody className="mt-4 space-y-12">
+          <ExternalIdConfirmation
+            result={confirmation.result}
+            error={confirmation.error}
+            confirmed={confirmation.confirmed}
+            unconfirmedFields={confirmation.unconfirmedFields}
+            blockedFetches={confirmation.blockedFetches}
+            onChange={confirmation.setConfirmed}
+          />
           <VNDBInput
             key={`vndb-${draftResetKey}`}
             data={data}
@@ -106,12 +121,6 @@ export const CreatePatch = () => {
             errors={errors.steamId}
             beforeExternalFetch={confirmation.beforeFetch}
             onExternalFetched={markFetched}
-          />
-          <ExternalIdConfirmation
-            result={confirmation.result}
-            error={confirmation.error}
-            confirmed={confirmation.confirmed}
-            onChange={confirmation.setConfirmed}
           />
           <ExternalDataResidualWarning
             data={data}

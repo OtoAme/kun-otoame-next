@@ -29,6 +29,7 @@ import {
   listAdminPatchSubmissions
 } from '~/app/api/admin/patch-submission/service'
 import type { PatchSubmissionStatus } from '~/types/api/patchSubmission'
+import { buildSoftExternalIdSignature } from '~/utils/softExternalIds'
 
 const payload = {
   name: 'Test',
@@ -252,6 +253,52 @@ describe('patch submission asset visibility', () => {
       })
     )
   })
+
+  it('prunes only changed confirmed IDs when saving a draft and clears all on uncheck', async () => {
+    const previous = {
+      ...payload,
+      vndbId: 'v1',
+      bangumiId: '2',
+      isDuplicate: true,
+      duplicateConfirmedKey: buildSoftExternalIdSignature({
+        vndbId: 'v1',
+        bangumiId: '2'
+      })
+    }
+    prismaMocks.patch_submission.findFirst.mockResolvedValue({
+      status: 'draft',
+      revision: 2,
+      payload: previous
+    })
+    prismaMocks.patch_submission.updateMany.mockResolvedValue({ count: 1 })
+    const save = async (next: typeof previous) => {
+      await updatePatchSubmissionDraft({
+        submissionId: 1,
+        userId: 2,
+        revision: 2,
+        payload: next,
+        externalSource: '',
+        externalFetchedAt: null
+      })
+      return prismaMocks.patch_submission.updateMany.mock.calls.at(-1)?.[0].data
+        .payload
+    }
+    expect(await save({ ...previous, steamId: '3' })).toMatchObject({
+      isDuplicate: true,
+      duplicateConfirmedKey: '["v1","2",""]'
+    })
+    expect(await save({ ...previous, vndbId: 'v4' })).toMatchObject({
+      isDuplicate: true,
+      duplicateConfirmedKey: '["","2",""]'
+    })
+    expect(
+      await save({ ...previous, vndbId: '', bangumiId: '' })
+    ).toMatchObject({ isDuplicate: false, duplicateConfirmedKey: '' })
+    expect(await save({ ...previous, isDuplicate: false })).toMatchObject({
+      isDuplicate: false,
+      duplicateConfirmedKey: ''
+    })
+  })
 })
 
 describe('admin submission queue ordering', () => {
@@ -375,5 +422,26 @@ describe('admin submission vndb duplicates', () => {
     )
 
     expect(submission.publishedPatch).toBeNull()
+  })
+
+  it('keeps duplicateConfirmed true when a confirmed VNDB submission adds an unmatched Bangumi ID', async () => {
+    prismaMocks.patch_submission.findUnique.mockResolvedValue({
+      ...adminRow('pending'),
+      payload: {
+        ...payload,
+        vndbId: 'v123',
+        bangumiId: '999999',
+        isDuplicate: true,
+        duplicateConfirmedKey: '["v123","",""]'
+      }
+    })
+    prismaMocks.patch.findMany.mockImplementation(async ({ where }: any) =>
+      where.vndb_id ? duplicates(1) : []
+    )
+
+    const submission = await getAdminPatchSubmission(1, 3)
+    if (typeof submission === 'string') throw new Error(submission)
+
+    expect(submission.duplicateConfirmed).toBe(true)
   })
 })

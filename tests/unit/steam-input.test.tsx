@@ -107,63 +107,77 @@ describe('SteamInput', () => {
     vi.resetModules()
   })
 
-  it('fetches shared Steam metadata only after acknowledging the current ID combination', async () => {
-    fetchMock.kunFetchGet.mockResolvedValueOnce({ uniqueId: 'steam123' })
-    fetchMock.kunFetchPost.mockResolvedValueOnce({
-      name: 'Shared Steam Bundle',
-      aliases: {},
-      releaseDate: '2026-07-09',
-      tags: ['Otome'],
-      developers: []
-    })
-    const data = createData()
-    data.isDuplicate = true
-    const confirmedData = {
-      ...data,
-      duplicateConfirmedKey: '["","","3655150"]'
-    }
-    const setData = vi.fn()
-    const onExternalFetched = vi.fn()
+  it.each([true, false])(
+    'fetches shared Steam metadata only with confirmation: %s',
+    async (confirmed) => {
+      fetchMock.kunFetchGet.mockResolvedValueOnce({
+        uniqueId: 'steam123',
+        matchedFields: ['steamId']
+      })
+      fetchMock.kunFetchPost.mockResolvedValueOnce({
+        name: 'Shared Steam Bundle',
+        aliases: {},
+        releaseDate: '2026-07-09',
+        tags: ['Otome'],
+        developers: []
+      })
+      const data = createData()
+      data.isDuplicate = confirmed
+      const confirmedData = {
+        ...data,
+        duplicateConfirmedKey: confirmed ? '["","","3655150"]' : ''
+      }
+      const setData = vi.fn()
+      const onExternalFetched = vi.fn()
 
-    dom = new JSDOM('<!doctype html><div id="root"></div>', {
-      url: 'http://localhost'
-    })
-    vi.stubGlobal('window', dom.window)
-    vi.stubGlobal('document', dom.window.document)
-    vi.stubGlobal('React', React)
-    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+      dom = new JSDOM('<!doctype html><div id="root"></div>', {
+        url: 'http://localhost'
+      })
+      vi.stubGlobal('window', dom.window)
+      vi.stubGlobal('document', dom.window.document)
+      vi.stubGlobal('React', React)
+      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 
-    const { SteamInput } = await import(
-      '~/components/edit/components/SteamInput'
-    )
-    const container = dom.window.document.getElementById('root')
-    expect(container).not.toBeNull()
-    root = createRoot(container!)
-
-    await act(async () => {
-      root!.render(
-        <SteamInput
-          data={confirmedData}
-          setData={setData}
-          onExternalFetched={onExternalFetched}
-        />
+      const { SteamInput } = await import(
+        '~/components/edit/components/SteamInput'
       )
-    })
+      const container = dom.window.document.getElementById('root')
+      expect(container).not.toBeNull()
+      root = createRoot(container!)
 
-    await act(async () => {
-      container!.querySelector('button')?.click()
-      await Promise.resolve()
-      await Promise.resolve()
-    })
+      await act(async () => {
+        root!.render(
+          <SteamInput
+            data={confirmedData}
+            setData={setData}
+            onExternalFetched={onExternalFetched}
+          />
+        )
+      })
 
-    expect(fetchMock.kunFetchGet).toHaveBeenCalledWith('/edit/duplicate', {
-      steamId: '3655150',
-      vndbId: '',
-      bangumiId: ''
-    })
-    expect(fetchMock.kunFetchPost).toHaveBeenCalledWith('/edit/steam', {
-      steamId: '3655150'
-    })
-    expect(onExternalFetched).toHaveBeenCalledWith('steam', '3655150')
-  })
+      await act(async () => {
+        container!.querySelector('button')?.click()
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      expect(fetchMock.kunFetchGet).toHaveBeenCalledWith('/edit/duplicate', {
+        steamId: '3655150',
+        vndbId: '',
+        bangumiId: ''
+      })
+      if (confirmed) {
+        expect(fetchMock.kunFetchPost).toHaveBeenCalledWith('/edit/steam', {
+          steamId: '3655150'
+        })
+        expect(onExternalFetched).toHaveBeenCalledWith('steam', '3655150')
+      } else {
+        expect(fetchMock.kunFetchPost).not.toHaveBeenCalled()
+        expect(onExternalFetched).not.toHaveBeenCalled()
+        expect(toastMock.error).toHaveBeenCalledExactlyOnceWith(
+          '检测到 Steam ID 与已收录条目重复，本次获取未执行；请在上方核对并勾选确认后，重新点击「获取 Steam 数据」'
+        )
+      }
+    }
+  )
 })

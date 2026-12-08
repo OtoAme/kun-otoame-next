@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { resetChangedSoftExternalIdConfirmation } from '~/utils/softExternalIds'
+import { pruneChangedSoftExternalIdConfirmation } from '~/utils/softExternalIds'
 import type {
   PatchSubmission,
   PatchSubmissionGalleryImage,
@@ -125,7 +125,7 @@ export const usePatchSubmissionStore = create<StoreState>()((set) => ({
 
   setPayload: (payload) =>
     set((state) => ({
-      payload: resetChangedSoftExternalIdConfirmation(
+      payload: pruneChangedSoftExternalIdConfirmation(
         state.payload,
         typeof payload === 'function' ? payload(state.payload) : payload
       )

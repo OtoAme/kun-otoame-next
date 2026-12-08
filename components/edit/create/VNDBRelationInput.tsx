@@ -6,7 +6,7 @@ import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { fetchVNDBDetails } from '~/utils/vndb'
 import { checkSoftDuplicateFetch } from '~/hooks/useSoftDuplicateConfirmation'
 import { useExternalDataRequest } from '~/hooks/useExternalDataRequest'
-import type { SoftExternalIds } from '~/utils/softExternalIds'
+import type { BeforeExternalFetch } from '~/utils/softExternalIds'
 import type { VndbDetailsResponse } from '~/types/api/externalCompanyData'
 import {
   normalizeVndbRelationIdInput,
@@ -30,7 +30,7 @@ interface Props<T extends PatchFormDataShape> {
   setData: PatchFormDataSetter<T>
   excludeId?: number
   isReadOnly?: boolean
-  beforeExternalFetch?: (input: SoftExternalIds) => Promise<boolean>
+  beforeExternalFetch?: BeforeExternalFetch
   fetchDetails?: (
     id: string,
     relationId?: string
@@ -119,15 +119,17 @@ export const VNDBRelationInput = <T extends PatchFormDataShape>({
       }
       isCurrent = beginRequest(nextIds)
       const allowed = await (beforeExternalFetch
-        ? beforeExternalFetch(nextIds)
-        : checkSoftDuplicateFetch(nextIds, excludeId))
+        ? beforeExternalFetch(nextIds, {
+            field: 'vndbRelationId',
+            actionLabel: '获取 Release 数据'
+          })
+        : checkSoftDuplicateFetch(
+            nextIds,
+            { field: 'vndbRelationId', actionLabel: '获取 Release 数据' },
+            excludeId
+          ))
       if (!isCurrent()) return
-      if (!allowed) {
-        toast.error(
-          '该 Release 关联的 VNDB ID 已有收录条目，请先在下方核对并勾选确认后再次点击获取'
-        )
-        return
-      }
+      if (!allowed) return
 
       toast('正在同步 VNDB 数据...')
       const details = await fetchDetails(vndbId, normalized)

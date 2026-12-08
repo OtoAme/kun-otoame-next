@@ -12,6 +12,7 @@ import {
 import type { PatchSubmissionStatus } from '~/types/api/patchSubmission'
 import { findSoftExternalIdDuplicates } from '~/app/api/edit/duplicate/softExternalIds'
 import {
+  getUnconfirmedMatchedSoftFields,
   hasValidSoftExternalIdConfirmation,
   type ExternalIdDuplicate
 } from '~/utils/softExternalIds'
@@ -272,7 +273,11 @@ export const getAdminPatchSubmission = async (
     ),
     duplicatesTruncated: soft.truncated,
     duplicateConfirmed: payload.success
-      ? hasValidSoftExternalIdConfirmation(payload.data, true)
+      ? soft.matchedFields.length > 0
+        ? getUnconfirmedMatchedSoftFields(payload.data, soft.matchedFields, {
+            allowLegacyVndb: true
+          }).length === 0
+        : hasValidSoftExternalIdConfirmation(payload.data, true)
       : false,
     externalDuplicates: soft.duplicates,
     externalDuplicateTotal: soft.total,

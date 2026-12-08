@@ -3,11 +3,16 @@
 import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { kunFetchGet } from '~/utils/kunFetch'
+import { normalizeVndbRelationIdInput } from '~/utils/externalIds'
 import {
   buildSoftExternalIdSignature,
-  hasValidSoftExternalIdConfirmation,
+  buildSoftDuplicateFetchMessage,
+  getMatchedSoftFields,
+  getUnconfirmedMatchedSoftFields,
   normalizeSoftExternalIds,
-  SOFT_DUPLICATE_CONFIRMATION_MESSAGE,
+  pruneChangedSoftExternalIdConfirmation,
+  type BlockedExternalFetch,
+  type ExternalFetchSource,
   type ExternalIdDuplicateResponse,
   type SoftExternalIdConfirmation,
   type SoftExternalIds
@@ -25,6 +30,7 @@ export const fetchSoftDuplicateResult = (
 /** Also used by standalone inputs; mounted editors provide the shared guard. */
 export const checkSoftDuplicateFetch = async (
   input: SoftExternalIdConfirmation,
+  source: ExternalFetchSource,
   excludeId?: number
 ) => {
   try {
@@ -33,8 +39,12 @@ export const checkSoftDuplicateFetch = async (
       toast.error(result)
       return false
     }
-    if (result.uniqueId && !hasValidSoftExternalIdConfirmation(input)) {
-      toast.error(SOFT_DUPLICATE_CONFIRMATION_MESSAGE)
+    const unconfirmed = getUnconfirmedMatchedSoftFields(
+      input,
+      getMatchedSoftFields(result)
+    )
+    if (unconfirmed.length) {
+      toast.error(buildSoftDuplicateFetchMessage(input, unconfirmed, source))
       return false
     }
     return true
@@ -45,15 +55,17 @@ export const checkSoftDuplicateFetch = async (
 }
 
 export const useSoftDuplicateConfirmation = (
-  data: SoftExternalIdConfirmation,
+  data: SoftExternalIdConfirmation & { vndbRelationId?: string },
   onConfirmationChange: (checked: boolean, key: string) => void,
   options: {
     excludeId?: number
     allowLegacyVndb?: boolean
     initialConfirmedKey?: string
+    resetKey?: string | number
   } = {}
 ) => {
   const signature = buildSoftExternalIdSignature(data)
+  const scope = `${options.excludeId ?? ''}:${options.resetKey ?? ''}`
   const latest = useRef({ data, signature, options, onConfirmationChange })
   latest.current = { data, signature, options, onConfirmationChange }
   const [state, setState] = useState<{
@@ -61,7 +73,16 @@ export const useSoftDuplicateConfirmation = (
     result: ExternalIdDuplicateResponse
     error?: string
   } | null>(null)
+  const [blockedFetches, setBlockedFetches] = useState<BlockedExternalFetch[]>(
+    []
+  )
+  const previous = useRef(data)
+  const acknowledgement = pruneChangedSoftExternalIdConfirmation(
+    previous.current,
+    data
+  )
   const sequence = useRef(0)
+  const generation = useRef(0)
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -69,21 +90,30 @@ export const useSoftDuplicateConfirmation = (
       mounted.current = false
     }
   }, [])
-  const contextKey = `${options.excludeId ?? ''}:${signature}`
+  const contextKey = `${scope}:${signature}`
+  const currentContext = () => {
+    const current = latest.current
+    return `${current.options.excludeId ?? ''}:${current.options.resetKey ?? ''}:${current.signature}`
+  }
 
   const load = async (next: SoftExternalIds) => {
-    const key = `${options.excludeId ?? ''}:${buildSoftExternalIdSignature(next)}`
-    const startingContext = `${latest.current.options.excludeId ?? ''}:${latest.current.signature}`
+    const key = `${scope}:${buildSoftExternalIdSignature(next)}`
+    const startingContext = currentContext()
     const request = ++sequence.current
-    const result = await fetchSoftDuplicateResult(next, options.excludeId)
-    if (typeof result === 'string') throw new Error(result)
-    const current = latest.current
-    const currentContext = `${current.options.excludeId ?? ''}:${current.signature}`
-    if (
-      !mounted.current ||
-      (key !== currentContext && startingContext !== currentContext)
-    )
-      return null
+    const requestGeneration = generation.current
+    const isCurrent = () =>
+      mounted.current &&
+      requestGeneration === generation.current &&
+      (key === currentContext() || startingContext === currentContext())
+    let result
+    try {
+      result = await fetchSoftDuplicateResult(next, options.excludeId)
+      if (!isCurrent()) return null
+      if (typeof result === 'string') throw new Error(result)
+    } catch (error) {
+      if (!isCurrent() || request !== sequence.current) return null
+      throw error
+    }
     if (request === sequence.current) setState({ key, result })
     return result
   }
@@ -96,16 +126,12 @@ export const useSoftDuplicateConfirmation = (
         return
       }
       void load(latest.current.data).catch((error) => {
-        if (
-          mounted.current &&
-          contextKey ===
-            `${latest.current.options.excludeId ?? ''}:${latest.current.signature}`
-        ) {
-          setState({
+        if (mounted.current && contextKey === currentContext()) {
+          setState((previous) => ({
             key: contextKey,
-            result: {},
+            result: previous?.key === contextKey ? previous.result : {},
             error: error instanceof Error ? error.message : '查重失败'
-          })
+          }))
         }
       })
     }, 400)
@@ -113,11 +139,15 @@ export const useSoftDuplicateConfirmation = (
   }, [contextKey])
 
   useEffect(() => {
+    previous.current = data
     if (
-      data.isDuplicate &&
-      !hasValidSoftExternalIdConfirmation(data, options.allowLegacyVndb)
+      acknowledgement.isDuplicate !== data.isDuplicate ||
+      acknowledgement.duplicateConfirmedKey !== data.duplicateConfirmedKey
     ) {
-      latest.current.onConfirmationChange(false, '')
+      latest.current.onConfirmationChange(
+        Boolean(acknowledgement.isDuplicate),
+        acknowledgement.duplicateConfirmedKey ?? ''
+      )
     }
   }, [
     signature,
@@ -126,27 +156,76 @@ export const useSoftDuplicateConfirmation = (
     options.allowLegacyVndb
   ])
 
-  const confirmed =
-    hasValidSoftExternalIdConfirmation(data, options.allowLegacyVndb) ||
-    options.initialConfirmedKey === signature
-  const beforeFetch = async (next: SoftExternalIds) => {
+  const result = state?.key === contextKey ? state.result : {}
+  const matchedFields = getMatchedSoftFields(result)
+  const unconfirmedFields = getUnconfirmedMatchedSoftFields(
+    acknowledgement,
+    matchedFields,
+    options
+  )
+  const confirmed = matchedFields.length > 0 && unconfirmedFields.length === 0
+
+  useEffect(() => {
+    setBlockedFetches([])
+  }, [scope])
+
+  useEffect(() => {
+    const ids = normalizeSoftExternalIds(data)
+    const noDuplicates =
+      state?.key === contextKey &&
+      !state.error &&
+      !getMatchedSoftFields(state.result).length
+    setBlockedFetches((current) => {
+      const next = current.filter((item) => {
+        const currentId =
+          item.field === 'vndbRelationId'
+            ? normalizeVndbRelationIdInput(
+                data.vndbRelationId ?? ''
+              ).toLowerCase()
+            : ids[item.field]
+        return (
+          !noDuplicates &&
+          Boolean(item.blockedId) &&
+          currentId === item.blockedId
+        )
+      })
+      return next.length === current.length ? current : next
+    })
+  }, [contextKey, data.vndbRelationId, state])
+
+  const beforeFetch = async (
+    next: SoftExternalIds,
+    source: ExternalFetchSource
+  ) => {
     try {
       const result = await load(next)
       if (!result) return false
       const current = latest.current
-      const key = buildSoftExternalIdSignature(next)
-      if (
-        result.uniqueId &&
-        !(
-          (key === current.signature &&
-            hasValidSoftExternalIdConfirmation(
-              current.data,
-              current.options.allowLegacyVndb
-            )) ||
-          current.options.initialConfirmedKey === key
-        )
-      ) {
-        toast.error(SOFT_DUPLICATE_CONFIRMATION_MESSAGE)
+      const input = pruneChangedSoftExternalIdConfirmation(current.data, {
+        ...current.data,
+        ...normalizeSoftExternalIds(next)
+      })
+      const unconfirmed = getUnconfirmedMatchedSoftFields(
+        input,
+        getMatchedSoftFields(result),
+        current.options
+      )
+      if (unconfirmed.length) {
+        const sourceKey = source.field.slice(
+          0,
+          -2
+        ) as BlockedExternalFetch['sourceKey']
+        const blockedId =
+          source.field === 'vndbRelationId'
+            ? normalizeVndbRelationIdInput(
+                current.data.vndbRelationId ?? ''
+              ).toLowerCase()
+            : normalizeSoftExternalIds(next)[source.field]
+        setBlockedFetches((items) => [
+          ...items.filter((item) => item.sourceKey !== sourceKey),
+          { ...source, sourceKey, blockedId }
+        ])
+        toast.error(buildSoftDuplicateFetchMessage(next, unconfirmed, source))
         return false
       }
       return true
@@ -158,10 +237,34 @@ export const useSoftDuplicateConfirmation = (
     }
   }
   return {
-    result: state?.key === contextKey ? state.result : {},
+    result,
     error: state?.key === contextKey ? state.error : undefined,
     confirmed,
+    unconfirmedFields,
+    blockedFetches,
     beforeFetch,
+    clearBlockedFetch: (
+      source: 'vndb' | 'bangumi' | 'steam',
+      relationId?: string
+    ) => {
+      setBlockedFetches((items) =>
+        items.filter(
+          (item) =>
+            !(
+              item.sourceKey === source ||
+              (source === 'vndb' &&
+                relationId &&
+                item.sourceKey === 'vndbRelation')
+            )
+        )
+      )
+    },
+    reset: () => {
+      ++sequence.current
+      ++generation.current
+      setState(null)
+      setBlockedFetches([])
+    },
     setConfirmed: (checked: boolean) =>
       onConfirmationChange(checked, checked ? signature : '')
   }

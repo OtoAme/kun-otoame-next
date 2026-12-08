@@ -61,8 +61,8 @@ export const duplicate = async (input: z.infer<typeof duplicateSchema>) => {
     steamId,
     excludePatchId: excludeId
   })
+  matchedFields.push(...soft.matchedFields)
   for (const item of soft.duplicates) {
-    matchedFields.push(...item.matchedFields)
     addResult(item.uniqueId, item.name, item.matchedFields)
   }
 

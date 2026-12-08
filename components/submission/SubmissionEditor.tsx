@@ -138,7 +138,7 @@ export const SubmissionEditor = ({ submission }: Props) => {
     (isDuplicate, duplicateConfirmedKey) => {
       update((current) => ({ ...current, isDuplicate, duplicateConfirmedKey }))
     },
-    { allowLegacyVndb: true }
+    { allowLegacyVndb: true, resetKey: `${submission.id}:${resetKey}` }
   )
 
   const markExternalFetched = (
@@ -147,6 +147,7 @@ export const SubmissionEditor = ({ submission }: Props) => {
     relationId?: string
   ) => {
     if (!editable) return
+    confirmation.clearBlockedFetch(source, relationId)
     setExternalProvenance(source, new Date().toISOString())
     setFetchedIds((current) => ({
       ...current,
@@ -362,6 +363,16 @@ export const SubmissionEditor = ({ submission }: Props) => {
             }}
           />
 
+          <ExternalIdConfirmation
+            result={confirmation.result}
+            error={confirmation.error}
+            confirmed={confirmation.confirmed}
+            unconfirmedFields={confirmation.unconfirmedFields}
+            blockedFetches={confirmation.blockedFetches}
+            onChange={confirmation.setConfirmed}
+            disabled={!editable}
+          />
+
           <VNDBInput
             key={`${submission.id}-vndb-${resetKey}`}
             errors={undefined}
@@ -421,13 +432,6 @@ export const SubmissionEditor = ({ submission }: Props) => {
             isReadOnly={!editable}
           />
 
-          <ExternalIdConfirmation
-            result={confirmation.result}
-            error={confirmation.error}
-            confirmed={confirmation.confirmed}
-            onChange={confirmation.setConfirmed}
-            disabled={!editable}
-          />
           <ExternalDataResidualWarning data={form} fetched={fetchedIds}>
             <Button
               color="danger"

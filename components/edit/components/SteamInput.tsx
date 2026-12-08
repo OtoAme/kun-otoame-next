@@ -6,7 +6,7 @@ import toast from 'react-hot-toast'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { checkSoftDuplicateFetch } from '~/hooks/useSoftDuplicateConfirmation'
 import { useExternalDataRequest } from '~/hooks/useExternalDataRequest'
-import type { SoftExternalIds } from '~/utils/softExternalIds'
+import type { BeforeExternalFetch } from '~/utils/softExternalIds'
 import { FetchPreview } from '~/components/edit/components/FetchPreview'
 import {
   applySteamOfficialUrlFallback,
@@ -29,7 +29,7 @@ interface Props<T extends PatchFormDataShape> {
   setData: PatchFormDataSetter<T>
   excludeId?: number
   onExternalFetched?: (source: 'steam', id?: string) => void
-  beforeExternalFetch?: (input: SoftExternalIds) => Promise<boolean>
+  beforeExternalFetch?: BeforeExternalFetch
   fetchData?: (steamId: string) => Promise<SteamDetailsResponse | string>
   isReadOnly?: boolean
 }
@@ -67,7 +67,7 @@ export const SteamInput = <T extends PatchFormDataShape>({
 
   const handleFetch = async () => {
     if (isReadOnly) return
-    const isCurrent = beginRequest()
+    let isCurrent = beginRequest()
 
     const rawInput = normalizeSteamIdInput(data.steamId)
     if (!rawInput) {
@@ -81,10 +81,21 @@ export const SteamInput = <T extends PatchFormDataShape>({
     }
 
     const nextIds = { ...data, steamId: rawInput }
+    if (data.steamId !== rawInput) {
+      setData((current) => ({ ...current, steamId: rawInput }))
+      isCurrent = beginRequest(nextIds)
+    }
     if (
       !(await (beforeExternalFetch
-        ? beforeExternalFetch(nextIds)
-        : checkSoftDuplicateFetch(nextIds, excludeId))) ||
+        ? beforeExternalFetch(nextIds, {
+            field: 'steamId',
+            actionLabel: '获取 Steam 数据'
+          })
+        : checkSoftDuplicateFetch(
+            nextIds,
+            { field: 'steamId', actionLabel: '获取 Steam 数据' },
+            excludeId
+          ))) ||
       !isCurrent()
     )
       return

@@ -75,6 +75,7 @@ export const RewritePatch = () => {
       })),
     {
       excludeId: data.id,
+      resetKey,
       initialConfirmedKey: buildSoftExternalIdSignature(initialData)
     }
   )
@@ -82,7 +83,8 @@ export const RewritePatch = () => {
     source: 'vndb' | 'bangumi' | 'steam',
     id?: string,
     relationId?: string
-  ) =>
+  ) => {
+    confirmation.clearBlockedFetch(source, relationId)
     setData((current) => ({
       ...current,
       fetchedExternalIds: {
@@ -91,6 +93,7 @@ export const RewritePatch = () => {
         ...(relationId ? { vndbRelationId: relationId } : {})
       }
     }))
+  }
   const hasFailedGalleryUploads = newImages.some(
     (img) => img.uploadStatus === 'failed'
   )
@@ -326,6 +329,15 @@ export const RewritePatch = () => {
           </div>
         </CardHeader>
         <CardBody className="mt-4 space-y-12">
+          <ExternalIdConfirmation
+            result={confirmation.result}
+            error={confirmation.error}
+            confirmed={confirmation.confirmed}
+            unconfirmedFields={confirmation.unconfirmedFields}
+            blockedFetches={confirmation.blockedFetches}
+            onChange={confirmation.setConfirmed}
+            disabled={rewriting}
+          />
           <VNDBInput
             key={`vndb-${resetKey}`}
             data={data}
@@ -361,13 +373,6 @@ export const RewritePatch = () => {
             excludeId={data.id}
             beforeExternalFetch={confirmation.beforeFetch}
             onExternalFetched={markFetched}
-          />
-          <ExternalIdConfirmation
-            result={confirmation.result}
-            error={confirmation.error}
-            confirmed={confirmation.confirmed}
-            onChange={confirmation.setConfirmed}
-            disabled={rewriting}
           />
           <ExternalDataResidualWarning
             data={data}

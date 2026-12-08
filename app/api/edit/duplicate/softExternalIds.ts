@@ -1,12 +1,14 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '~/prisma/index'
 import {
-  hasValidSoftExternalIdConfirmation,
+  getUnconfirmedMatchedSoftFields,
   normalizeSoftExternalIds,
   parseNumericExternalId,
   SOFT_EXTERNAL_ID_FIELDS,
+  SOFT_EXTERNAL_ID_LABELS,
   type ExternalIdDuplicate,
   type SoftExternalIdConfirmation,
+  type SoftExternalIdField,
   type SoftExternalIds
 } from '~/utils/softExternalIds'
 
@@ -29,6 +31,7 @@ export const findSoftExternalIdDuplicates = async (
     steamId: 'steam_id'
   } as const
   const all = new Map<string, ExternalIdDuplicate & { id: number }>()
+  const matchedFields: SoftExternalIdField[] = []
   for (const field of SOFT_EXTERNAL_ID_FIELDS) {
     if (columns[field] === null) continue
     const rows = await client.patch.findMany({
@@ -39,6 +42,7 @@ export const findSoftExternalIdDuplicates = async (
       orderBy: { id: 'asc' },
       select: { id: true, unique_id: true, name: true }
     })
+    if (rows.length) matchedFields.push(field)
     for (const row of rows) {
       const item = all.get(row.unique_id) ?? {
         id: row.id,
@@ -52,6 +56,7 @@ export const findSoftExternalIdDuplicates = async (
   }
   const matches = [...all.values()].sort((a, b) => a.id - b.id)
   return {
+    matchedFields,
     duplicates: matches.slice(0, limit).map(({ id: _id, ...item }) => item),
     total: matches.length,
     truncated: matches.length > limit
@@ -60,13 +65,18 @@ export const findSoftExternalIdDuplicates = async (
 
 export const validateSoftExternalIdConfirmation = async (
   input: SoftExternalIdConfirmation & { excludePatchId?: number },
-  options: { allowLegacyVndb?: boolean; client?: Client } = {}
+  options: {
+    allowLegacyVndb?: boolean
+    initialConfirmedKey?: string
+    client?: Client
+  } = {}
 ) => {
   const result = await findSoftExternalIdDuplicates(input, options.client)
-  if (
-    !result.total ||
-    hasValidSoftExternalIdConfirmation(input, options.allowLegacyVndb)
+  const unconfirmed = getUnconfirmedMatchedSoftFields(
+    input,
+    result.matchedFields,
+    options
   )
-    return null
-  return '外部 ID 与已收录条目重复，请核对重复条目并勾选确认后再提交'
+  if (!unconfirmed.length) return null
+  return `检测到 ${unconfirmed.map((field) => SOFT_EXTERNAL_ID_LABELS[field]).join('、')} 与已收录条目重复，请核对重复条目并勾选确认后再提交`
 }

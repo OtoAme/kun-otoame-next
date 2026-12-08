@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import {
-  resetChangedSoftExternalIdConfirmation,
+  pruneChangedSoftExternalIdConfirmation,
   type FetchedExternalIds
 } from '~/utils/softExternalIds'
 
@@ -89,7 +89,7 @@ export const useCreatePatchStore = create<StoreState>()(
         data: CreatePatchData | ((current: CreatePatchData) => CreatePatchData)
       ) =>
         set((state: StoreState) => ({
-          data: resetChangedSoftExternalIdConfirmation(
+          data: pruneChangedSoftExternalIdConfirmation(
             state.data,
             typeof data === 'function' ? data(state.data) : data
           )

@@ -18,8 +18,7 @@ import { decodePatchSubmissionPayload } from './payloadCodec'
 import { patchSubmissionDraftPayloadSchema } from '~/validations/patchSubmission'
 import { companyCandidateSnapshotSchema } from '~/app/api/company/identity/types'
 import {
-  resetChangedSoftExternalIdConfirmation,
-  hasValidSoftExternalIdConfirmation,
+  pruneChangedSoftExternalIdConfirmation,
   type FetchedExternalIds
 } from '~/utils/softExternalIds'
 import {
@@ -310,14 +309,12 @@ export const updatePatchSubmissionDraft = async (input: UpdateDraftInput) => {
   }
 
   const previousPayload = decodePatchSubmissionPayload(current.payload)
-  const nextPayload =
-    previousPayload.success &&
-    !hasValidSoftExternalIdConfirmation(input.payload)
-      ? resetChangedSoftExternalIdConfirmation(
-          previousPayload.data,
-          input.payload
-        )
-      : input.payload
+  const nextPayload = previousPayload.success
+    ? pruneChangedSoftExternalIdConfirmation(
+        previousPayload.data,
+        input.payload
+      )
+    : input.payload
   const updated = await prisma.patch_submission.updateMany({
     where: {
       id: input.submissionId,

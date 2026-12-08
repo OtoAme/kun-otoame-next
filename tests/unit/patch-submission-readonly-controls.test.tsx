@@ -657,6 +657,68 @@ describe('draft submission order synchronization', () => {
       expect.anything()
     )
   })
+
+  it.each(['VNDB', 'Bangumi', 'Steam'])(
+    'clears the %s retry reminder only after authenticated metadata retrieval succeeds',
+    async (source) => {
+      const field = `${source.toLowerCase()}Id`
+      fetchMocks.get.mockResolvedValue({
+        uniqueId: 'shared',
+        duplicates: [
+          { uniqueId: 'shared', name: 'Shared game', matchedFields: [field] }
+        ]
+      })
+      fetchMocks.post.mockResolvedValue(
+        source === 'VNDB'
+          ? { titles: ['Game'], released: '', tags: [], developers: [] }
+          : source === 'Bangumi'
+            ? {
+                name: 'Game',
+                nameCn: '',
+                summary: '',
+                tags: [],
+                developers: []
+              }
+            : { name: 'Game', aliases: {}, tags: [], developers: [] }
+      )
+      await act(async () =>
+        root.render(<SubmissionEditor submission={draftSubmission} />)
+      )
+      await press(`获取 ${source} 数据`)
+      const reminder = () =>
+        [...document.querySelectorAll('[role="alert"]')].find((node) =>
+          node.textContent?.includes('重新点击')
+        )
+      const confirmationSection = document.querySelector(
+        '[aria-label="外部 ID 重复确认"]'
+      )
+      const vndbHeading = [...document.querySelectorAll('h2')].find((node) =>
+        node.textContent?.includes('VNDB ID')
+      )
+      expect(
+        confirmationSection &&
+          vndbHeading &&
+          Boolean(
+            confirmationSection.compareDocumentPosition(vndbHeading) &
+              dom.window.Node.DOCUMENT_POSITION_FOLLOWING
+          )
+      ).toBe(true)
+      expect(reminder()?.textContent).toContain(`「获取 ${source} 数据」`)
+      expect(fetchMocks.post).not.toHaveBeenCalled()
+      await act(async () =>
+        (
+          document.querySelector('input[type="checkbox"]') as HTMLInputElement
+        ).click()
+      )
+      expect(reminder()?.textContent).toContain('已勾选确认，请重新点击下方的')
+      await press(`获取 ${source} 数据`)
+      expect(fetchMocks.post).toHaveBeenCalledWith(
+        '/patch-submission/42/external-data',
+        expect.objectContaining({ source: source.toLowerCase() })
+      )
+      expect(reminder()).toBeUndefined()
+    }
+  )
 })
 
 /**

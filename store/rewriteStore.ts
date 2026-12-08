@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import {
-  resetChangedSoftExternalIdConfirmation,
+  pruneChangedSoftExternalIdConfirmation,
   type FetchedExternalIds
 } from '~/utils/softExternalIds'
 
@@ -141,7 +141,7 @@ export const useRewritePatchStore = create<StoreState>((set, get) => ({
       // would upload the previous patch's banner and screenshots to this one.
       if (nextData.id === state.data.id) {
         return {
-          data: resetChangedSoftExternalIdConfirmation(state.data, nextData)
+          data: pruneChangedSoftExternalIdConfirmation(state.data, nextData)
         }
       }
       return { data: nextData, initialData: nextData, ...emptyUploadState }

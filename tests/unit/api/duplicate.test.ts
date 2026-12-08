@@ -101,4 +101,23 @@ describe('edit duplicate service', () => {
       orderBy: { id: 'asc' }
     })
   })
+
+  it('includes actual matched fields whose duplicate rows were truncated', async () => {
+    prismaMocks.patch.findMany.mockImplementation(async ({ where }) =>
+      where.vndb_id
+        ? Array.from({ length: 20 }, (_, index) => ({
+            id: index + 1,
+            unique_id: `V${index}`,
+            name: 'VN'
+          }))
+        : [{ id: 21, unique_id: 'B', name: 'Bangumi' }]
+    )
+    const result = await duplicate({ vndbId: 'v1', bangumiId: '2' })
+    expect(result).toMatchObject({
+      matchedFields: ['vndbId', 'bangumiId'],
+      softDuplicateTotal: 21,
+      softDuplicatesTruncated: true
+    })
+    expect(result.duplicates).toHaveLength(20)
+  })
 })

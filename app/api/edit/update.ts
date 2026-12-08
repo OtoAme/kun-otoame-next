@@ -52,17 +52,20 @@ export const updateGalgame = async (
     buildSoftExternalIdSignature(previousIds) !==
     buildSoftExternalIdSignature(input)
   ) {
-    const softError = await validateSoftExternalIdConfirmation({
-      ...input,
-      excludePatchId: input.id,
-      isDuplicate: input.isDuplicate === 'true',
-      // Older direct-editor clients sent only the boolean acknowledgement.
-      duplicateConfirmedKey:
-        input.duplicateConfirmedKey ||
-        (input.isDuplicate === 'true'
-          ? buildSoftExternalIdSignature(input)
-          : '')
-    })
+    const softError = await validateSoftExternalIdConfirmation(
+      {
+        ...input,
+        excludePatchId: input.id,
+        isDuplicate: input.isDuplicate === 'true',
+        // Older direct-editor clients sent only the boolean acknowledgement.
+        duplicateConfirmedKey:
+          input.duplicateConfirmedKey ||
+          (input.isDuplicate === 'true'
+            ? buildSoftExternalIdSignature(input)
+            : '')
+      },
+      { initialConfirmedKey: buildSoftExternalIdSignature(previousIds) }
+    )
     if (softError) return softError
   }
 
