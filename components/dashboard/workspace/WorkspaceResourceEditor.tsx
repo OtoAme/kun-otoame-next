@@ -55,6 +55,7 @@ import {
   splitTypesByChineseSupport
 } from '~/utils/resourceFormRules'
 import { canManageResourceLink } from '~/components/patch/resource/resourcePermissions'
+import { useCloudreveShareSizeLookup } from '~/hooks/useCloudreveShareSizeLookup'
 import { parseResourceLink } from '~/utils/resourceLink'
 import { useWorkspaceUser, workspaceActionError } from './WorkspaceShell'
 import type { LinkVersionBase } from '~/types/api/linkHealth'
@@ -1693,6 +1694,32 @@ export function EditableLinkFields({
   const upload = linkField(errors, index, 'uploadId')
   const blocked = (path: string, message?: string) =>
     message ? blockedFieldNote(path, link) : ''
+  const { triggerLookup, abortAll } = useCloudreveShareSizeLookup()
+  const latestRef = useRef({
+    disabled,
+    storage: link.storage,
+    content: link.content,
+    size: link.size,
+    sessionEpoch
+  })
+  latestRef.current = {
+    disabled,
+    storage: link.storage,
+    content: link.content,
+    size: link.size,
+    sessionEpoch
+  }
+  const sizePathRef = useRef(size.path)
+  sizePathRef.current = size.path
+
+  useEffect(() => {
+    abortAll()
+  }, [sessionEpoch, abortAll])
+
+  useEffect(() => {
+    if (disabled) abortAll()
+  }, [disabled, abortAll])
+
   return (
     <div className="grid min-w-0 gap-2">
       <div className="grid gap-1 text-sm">
@@ -1708,6 +1735,15 @@ export function EditableLinkFields({
               hash.path,
               upload.path
             )
+            const switched = applyStorageSwitch(link, value)
+            latestRef.current = {
+              ...latestRef.current,
+              storage: switched.storage,
+              content: switched.content
+            }
+            if (switched.storage !== 'touchgal') {
+              abortAll()
+            }
             onPatch((current) => applyStorageSwitch(current, value))
           }}
         >
@@ -1750,7 +1786,32 @@ export function EditableLinkFields({
           value={link.content}
           onChange={(event) => {
             onClear(content.path)
-            onPatch((current) => ({ ...current, content: event.target.value }))
+            const nextContent = event.target.value
+            latestRef.current = { ...latestRef.current, content: nextContent }
+            onPatch((current) => ({ ...current, content: nextContent }))
+          }}
+          onBlur={() => {
+            void triggerLookup({
+              rowKey: link.key,
+              getSnapshot: () => latestRef.current,
+              onSuccess: (formattedSize, requestedContent) => {
+                latestRef.current = {
+                  ...latestRef.current,
+                  size: formattedSize
+                }
+                onClear(sizePathRef.current)
+                onPatch((current) => {
+                  if (
+                    current.storage !== 'touchgal' ||
+                    current.content.trim() !== requestedContent ||
+                    current.size.trim() !== ''
+                  ) {
+                    return current
+                  }
+                  return { ...current, size: formattedSize }
+                })
+              }
+            })
           }}
           onPaste={(event) => {
             // 与公开投稿一致：只在用户粘贴时识别，加载和普通输入不改写。
@@ -1761,6 +1822,7 @@ export function EditableLinkFields({
             if (parsed.url === pasted.trim() && !parsed.code) return
             event.preventDefault()
             onClear(content.path, ...(parsed.code ? [code.path] : []))
+            latestRef.current = { ...latestRef.current, content: parsed.url }
             onPatch((current) =>
               parsed.code
                 ? { ...current, content: parsed.url, code: parsed.code }
@@ -1833,7 +1895,9 @@ export function EditableLinkFields({
           placeholder="例如 1.2GB"
           onChange={(event) => {
             onClear(size.path)
-            onPatch((current) => ({ ...current, size: event.target.value }))
+            const nextSize = event.target.value
+            latestRef.current = { ...latestRef.current, size: nextSize }
+            onPatch((current) => ({ ...current, size: nextSize }))
           }}
         />
         <FieldHint id={fieldErrorDomId(size.path)} message={size.message} />

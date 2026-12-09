@@ -334,4 +334,58 @@ describe('dashboard authorized link editor (broken-link inbox)', () => {
     ).toBe(true)
     expect(mocks.kunFetchPut).not.toHaveBeenCalled()
   })
+
+  it('keeps existing touchgal size on blur until cleared, then auto-fetches replacement pan.otoame.top size', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ size: 1024 ** 3 * 2.5 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    mocks.kunFetchGet.mockResolvedValue({
+      resources: [adminResource()],
+      total: 1
+    })
+    const container = await mount()
+    const contentInput = container.querySelector(
+      '#workspace-link-0-content'
+    ) as HTMLInputElement
+    const sizeInput = container.querySelector(
+      '#workspace-link-0-size'
+    ) as HTMLInputElement
+
+    const setValue = async (input: HTMLInputElement, value: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          dom!.window.HTMLInputElement.prototype,
+          'value'
+        )!.set!.call(input, value)
+        input.dispatchEvent(new dom!.window.Event('input', { bubbles: true }))
+      })
+    }
+
+    // Replace broken URL while old size '2 GB' is still filled -> must NOT overwrite
+    await setValue(contentInput, 'https://pan.otoame.top/s/newBrokenFix')
+    await act(async () => {
+      contentInput.dispatchEvent(
+        new dom!.window.FocusEvent('focusout', { bubbles: true })
+      )
+      await Promise.resolve()
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(sizeInput.value).toBe('2 GB')
+
+    // Clear size and blur again -> auto-fetches new size
+    await setValue(sizeInput, '')
+    await act(async () => {
+      contentInput.dispatchEvent(
+        new dom!.window.FocusEvent('focusout', { bubbles: true })
+      )
+      await Promise.resolve()
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      '/api/cloudreve/share-size?key=newBrokenFix'
+    )
+    expect(sizeInput.value).toBe('2.5 GB')
+  })
 })

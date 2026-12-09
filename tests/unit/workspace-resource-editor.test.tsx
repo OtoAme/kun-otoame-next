@@ -2619,6 +2619,71 @@ describe('workspace resource editor', () => {
     ).toBe('OLDCODE')
     expect(mocks.toast.success).not.toHaveBeenCalled()
   })
+
+  it('aborts an in-flight OtoAme size lookup when switching storage away from touchgal', async () => {
+    workspaceUser.role = 4
+    let pendingResolve!: (value: unknown) => void
+    let pendingSignal: AbortSignal | undefined
+    const fetchMock = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise((resolve) => {
+          pendingResolve = resolve
+          pendingSignal = init?.signal ?? undefined
+        })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    current = detail({
+      links: [
+        {
+          id: 1,
+          version: 1,
+          storage: 'touchgal',
+          protected: false,
+          content: 'https://pan.otoame.top/s/switchKey',
+          code: '',
+          password: '',
+          hash: '',
+          size: ''
+        }
+      ]
+    })
+    const container = await mount()
+    const address = container.querySelector(
+      '#workspace-link-0-content'
+    ) as HTMLInputElement
+    const storageSelect = container.querySelector(
+      '#workspace-link-0-storage'
+    ) as HTMLSelectElement
+    const sizeInput = container.querySelector(
+      '#workspace-link-0-size'
+    ) as HTMLInputElement
+
+    await act(async () => {
+      address.dispatchEvent(
+        new dom!.window.FocusEvent('focusout', { bubbles: true })
+      )
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(pendingSignal?.aborted).toBe(false)
+
+    // Switch storage to 'user' while request is in flight -> aborts lookup
+    await act(async () => {
+      storageSelect.value = 'user'
+      storageSelect.dispatchEvent(
+        new dom!.window.Event('change', { bubbles: true })
+      )
+    })
+    expect(pendingSignal?.aborted).toBe(true)
+
+    await act(async () => {
+      pendingResolve({ ok: true, json: async () => ({ size: 1024 ** 3 }) })
+      await Promise.resolve()
+    })
+    expect(sizeInput.value).toBe('')
+    expect(mocks.toast.success).not.toHaveBeenCalled()
+    expect(mocks.toast.error).not.toHaveBeenCalled()
+  })
 })
 
 describe('workspace resource upload', () => {

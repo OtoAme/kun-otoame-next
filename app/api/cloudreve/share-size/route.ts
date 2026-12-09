@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { CLOUDREVE_PAN_DOMAIN } from '~/components/patch/resource/publish/fetchAlistSize'
+import { CLOUDREVE_PAN_DOMAIN } from '~/utils/cloudreveShareSize'
 
 export const GET = async (req: NextRequest) => {
   const key = req.nextUrl.searchParams.get('key')

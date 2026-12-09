@@ -104,11 +104,15 @@ vi.mock('@heroui/divider', () => ({
   Divider: () => <hr />
 }))
 
-vi.mock('react-hot-toast', () => ({
-  default: Object.assign(vi.fn(), {
+const toastMocks = vi.hoisted(() => ({
+  toast: Object.assign(vi.fn(), {
     success: vi.fn(),
     error: vi.fn()
   })
+}))
+
+vi.mock('react-hot-toast', () => ({
+  default: toastMocks.toast
 }))
 
 vi.mock('~/store/userStore', () => ({
@@ -143,7 +147,10 @@ type FormData = {
   }[]
 }
 
-const renderResourceLinksInput = async (storage: string) => {
+const renderResourceLinksInput = async (
+  storage: string,
+  overrides?: { content?: string; size?: string }
+) => {
   const dom = new JSDOM('<!doctype html><div id="root"></div>', {
     url: 'http://localhost'
   })
@@ -177,8 +184,10 @@ const renderResourceLinksInput = async (storage: string) => {
             id: 10,
             storage,
             hash: storage === 's3' ? 'file-hash' : '',
-            content: storage === 's3' ? '' : 'https://example.com/file.zip',
-            size: '2 GB',
+            content:
+              overrides?.content ??
+              (storage === 's3' ? '' : 'https://example.com/file.zip'),
+            size: overrides?.size ?? '2 GB',
             code: '',
             password: ''
           }
@@ -225,6 +234,7 @@ describe('resource links input', () => {
     root = undefined
     dom?.window.close()
     dom = undefined
+    vi.clearAllMocks()
     vi.unstubAllGlobals()
   })
 
@@ -282,5 +292,98 @@ describe('resource links input', () => {
     )
 
     expect(resourceLinkInput?.className).not.toContain('select-none')
+  })
+
+  it('auto-fetches file size on blur for empty touchgal pan.otoame.top links', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ size: 1024 ** 3 * 2 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const rendered = await renderResourceLinksInput('touchgal', {
+      content: 'https://pan.otoame.top/s/frontKey1',
+      size: ''
+    })
+    root = rendered.root
+    dom = rendered.dom
+
+    const linkInput = dom.window.document.querySelector(
+      'input[aria-label="资源链接"]'
+    ) as HTMLInputElement
+
+    await act(async () => {
+      linkInput.dispatchEvent(
+        new rendered.dom.window.FocusEvent('focusout', { bubbles: true })
+      )
+      await Promise.resolve()
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      '/api/cloudreve/share-size?key=frontKey1'
+    )
+    expect(rendered.sizeInput.value).toBe('2 GB')
+    expect(toastMocks.toast).toHaveBeenCalledWith(
+      '正在尝试从 OtoAme 官方盘获取文件大小'
+    )
+    expect(toastMocks.toast.success).toHaveBeenCalledWith('获取文件大小成功')
+  })
+
+  it('aborts in-flight lookup on unmount and skips non-empty size', async () => {
+    let pendingSignal: AbortSignal | undefined
+    let resolveFetch!: (value: unknown) => void
+    const fetchMock = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise((resolve) => {
+          pendingSignal = init?.signal ?? undefined
+          resolveFetch = resolve
+        })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    // Non-empty size skips fetch
+    const filled = await renderResourceLinksInput('touchgal', {
+      content: 'https://pan.otoame.top/s/hasSize',
+      size: '1 GB'
+    })
+    root = filled.root
+    dom = filled.dom
+    const filledInput = dom.window.document.querySelector(
+      'input[aria-label="资源链接"]'
+    ) as HTMLInputElement
+    await act(async () => {
+      filledInput.dispatchEvent(
+        new filled.dom.window.FocusEvent('focusout', { bubbles: true })
+      )
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+    await act(async () => root?.unmount())
+    dom.window.close()
+
+    // Empty size fetches and aborts cleanly on unmount
+    const rendered = await renderResourceLinksInput('touchgal', {
+      content: 'https://pan.otoame.top/s/unmountKey',
+      size: ''
+    })
+    root = rendered.root
+    dom = rendered.dom
+    const linkInput = dom.window.document.querySelector(
+      'input[aria-label="资源链接"]'
+    ) as HTMLInputElement
+    await act(async () => {
+      linkInput.dispatchEvent(
+        new rendered.dom.window.FocusEvent('focusout', { bubbles: true })
+      )
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await act(async () => root?.unmount())
+    root = undefined
+    expect(pendingSignal?.aborted).toBe(true)
+    await act(async () => {
+      resolveFetch({ ok: false, status: 500 })
+      await Promise.resolve()
+    })
+    expect(toastMocks.toast.error).not.toHaveBeenCalled()
   })
 })

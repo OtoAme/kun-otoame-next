@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { Controller, useFieldArray } from 'react-hook-form'
 import { Input } from '@heroui/input'
 import { Button } from '@heroui/button'
@@ -16,11 +16,7 @@ import {
   getDefaultLinkStorage,
   getDisabledStorageKeys
 } from '~/utils/resourceFormRules'
-import {
-  CLOUDREVE_PAN_DOMAIN,
-  fetchCloudreveShareSize,
-  formatSize
-} from './fetchAlistSize'
+import { useCloudreveShareSizeLookup } from '~/hooks/useCloudreveShareSizeLookup'
 import { parseResourceLink } from '~/utils/resourceLink'
 import { FileUploadContainer } from '../upload/FileUploadContainer'
 import { useUserStore } from '~/store/userStore'
@@ -85,29 +81,51 @@ export const ResourceLinksInput = ({
     return () => window.clearTimeout(timer)
   }, [focusLinkId])
 
-  const handleFetchTouchGalSize = async (content: string, index: number) => {
-    const currentLink = links[index]
-    if (
-      !currentLink ||
-      currentLink.storage !== 'touchgal' ||
-      !content ||
-      !!currentLink.size ||
-      !content.includes(CLOUDREVE_PAN_DOMAIN)
-    ) {
-      return
-    }
+  const { triggerLookup, abortRow } = useCloudreveShareSizeLookup()
+  const fieldsRef = useRef(fields)
+  fieldsRef.current = fields
+  const linksRef = useRef(links)
+  linksRef.current = links
 
-    toast('正在尝试从 OtoAme 官方盘获取文件大小')
-    const size = await fetchCloudreveShareSize(content)
-    if (size) {
-      setValue(`links.${index}.size`, formatSize(size), {
-        shouldValidate: true
-      })
-      toast.success('获取文件大小成功')
-      return
-    }
+  const syncRowField = (
+    index: number,
+    patch: Partial<{ storage: string; content: string; size: string }>
+  ) => {
+    if (!linksRef.current[index]) return
+    linksRef.current = linksRef.current.map((item, i) =>
+      i === index ? { ...item, ...patch } : item
+    )
+  }
 
-    toast.error('获取文件大小失败，请手动填写资源大小')
+  const getRowSnapshot = (rowKey: string) => {
+    const currentIndex = fieldsRef.current.findIndex(
+      (item) => item.__fieldKey === rowKey
+    )
+    if (currentIndex < 0) return null
+    const row = linksRef.current[currentIndex]
+    if (!row) return null
+    return {
+      storage: row.storage ?? '',
+      content: row.content ?? '',
+      size: row.size ?? ''
+    }
+  }
+
+  const handleFetchTouchGalSize = (rowKey: string) => {
+    void triggerLookup({
+      rowKey,
+      getSnapshot: () => getRowSnapshot(rowKey),
+      onSuccess: (formattedSize) => {
+        const currentIndex = fieldsRef.current.findIndex(
+          (item) => item.__fieldKey === rowKey
+        )
+        if (currentIndex < 0) return
+        syncRowField(currentIndex, { size: formattedSize })
+        setValue(`links.${currentIndex}.size`, formattedSize, {
+          shouldValidate: true
+        })
+      }
+    })
   }
 
   return (
@@ -130,6 +148,7 @@ export const ResourceLinksInput = ({
       </div>
 
       {fields.map((field, index) => {
+        const rowKey = field.__fieldKey
         const currentLink = links[index]
         const currentStorage =
           currentLink?.storage || getDefaultLinkStorage(section, userRole)
@@ -140,7 +159,7 @@ export const ResourceLinksInput = ({
 
         return (
           <Card
-            key={field.__fieldKey}
+            key={rowKey}
             id={
               existingLinkId !== null
                 ? `resource-edit-link-${existingLinkId}`
@@ -164,7 +183,10 @@ export const ResourceLinksInput = ({
                   variant="light"
                   color="danger"
                   isDisabled={fields.length === 1}
-                  onPress={() => remove(index)}
+                  onPress={() => {
+                    abortRow(rowKey)
+                    remove(index)
+                  }}
                 >
                   <Trash2 className="size-4" />
                 </Button>
@@ -195,6 +217,13 @@ export const ResourceLinksInput = ({
                         },
                         value
                       )
+                      syncRowField(index, {
+                        storage: switched.storage,
+                        content: switched.content
+                      })
+                      if (switched.storage !== 'touchgal') {
+                        abortRow(rowKey)
+                      }
                       setValue(`links.${index}.hash`, switched.hash, {
                         shouldValidate: true
                       })
@@ -278,9 +307,13 @@ export const ResourceLinksInput = ({
                       isReadOnly={currentStorage === 's3'}
                       isInvalid={!!errors.links?.[index]?.content}
                       errorMessage={errors.links?.[index]?.content?.message}
+                      onChange={(e) => {
+                        syncRowField(index, { content: e.target.value })
+                        field.onChange(e)
+                      }}
                       onBlur={() => {
                         field.onBlur()
-                        handleFetchTouchGalSize(field.value, index)
+                        handleFetchTouchGalSize(rowKey)
                       }}
                       onPaste={(e) => {
                         if (currentStorage === 's3') {
@@ -293,6 +326,7 @@ export const ResourceLinksInput = ({
                         const { url, code } = parseResourceLink(pasted)
                         if (url !== pasted.trim() || code) {
                           e.preventDefault()
+                          syncRowField(index, { content: url })
                           field.onChange(url)
                           if (code) {
                             setValue(`links.${index}.code`, code, {
@@ -312,6 +346,10 @@ export const ResourceLinksInput = ({
                   render={({ field }) => (
                     <Input
                       {...field}
+                      onChange={(e) => {
+                        syncRowField(index, { size: e.target.value })
+                        field.onChange(e)
+                      }}
                       isRequired
                       label="大小 (MB 或 GB)"
                       classNames={resourceFieldClassNames}
