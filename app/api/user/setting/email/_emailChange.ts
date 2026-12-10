@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server'
+import { createTransport } from 'nodemailer'
+import SMPTransport from 'nodemailer-smtp-transport'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 
 export type EmailChangeRevertPayload = {
@@ -19,7 +21,7 @@ const getSiteAddress = () => {
       ? process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV
       : process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD
 
-  return envAddress || kunMoyuMoe.domain.main
+  return (envAddress || kunMoyuMoe.domain.main).replace(/\/+$/, '')
 }
 
 const escapeHtml = (value: string) =>
@@ -91,37 +93,34 @@ export const sendEmailChangeNotification = async (
   token: string
 ) => {
   const revertLink = createEmailChangeRevertLink(token)
-  const res = await fetch(
-    `${process.env.KUN_VISUAL_NOVEL_EMAIL_HOST}/api/v1/send/message`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Server-API-Key': process.env.KUN_VISUAL_NOVEL_EMAIL_PASSWORD || '',
-        Authorization: `Bearer ${process.env.KUN_VISUAL_NOVEL_EMAIL_PASSWORD}`
+  const transporter = createTransport(
+    SMPTransport({
+      pool: {
+        pool: true
       },
-      body: JSON.stringify({
-        to: [oldEmail],
-        from: process.env.KUN_VISUAL_NOVEL_EMAIL_ACCOUNT,
-        sender: `${process.env.KUN_VISUAL_NOVEL_EMAIL_FROM}<${process.env.KUN_VISUAL_NOVEL_EMAIL_ACCOUNT}>`,
-        subject: `${kunMoyuMoe.titleShort} - 邮箱变更提醒`,
-        tag: 'security-notice',
-        html_body: createEmailChangeNotificationTemplate(
-          oldEmail,
-          newEmail,
-          revertLink
-        ),
-        plain_body: `我们收到了将您的账户邮箱从 ${oldEmail} 更改为 ${newEmail} 的请求。如果不是您本人操作, 请在 24 小时内访问此链接撤销: ${revertLink}`
-      })
-    }
+      host: process.env.KUN_VISUAL_NOVEL_EMAIL_HOST,
+      port: Number(process.env.KUN_VISUAL_NOVEL_EMAIL_PORT) || 587,
+      secure: false,
+      requireTLS: true,
+      auth: {
+        user: process.env.KUN_VISUAL_NOVEL_EMAIL_ACCOUNT,
+        pass: process.env.KUN_VISUAL_NOVEL_EMAIL_PASSWORD
+      }
+    })
   )
 
-  if (!res.ok) {
-    return '发送旧邮箱安全通知失败, 请稍后重试'
+  const mailOptions = {
+    from: `${process.env.KUN_VISUAL_NOVEL_EMAIL_FROM}<${process.env.KUN_VISUAL_NOVEL_EMAIL_ACCOUNT}>`,
+    sender: process.env.KUN_VISUAL_NOVEL_EMAIL_ACCOUNT,
+    to: oldEmail,
+    subject: `${kunMoyuMoe.titleShort} - 邮箱变更提醒`,
+    html: createEmailChangeNotificationTemplate(oldEmail, newEmail, revertLink),
+    text: `我们收到了将您的账户邮箱从 ${oldEmail} 更改为 ${newEmail} 的请求。如果不是您本人操作, 请在 24 小时内访问此链接撤销: ${revertLink}`
   }
 
-  const result = await res.json()
-  if (result.status === 'error') {
+  try {
+    await transporter.sendMail(mailOptions)
+  } catch {
     return '发送旧邮箱安全通知失败, 请稍后重试'
   }
 }
