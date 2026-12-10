@@ -2,6 +2,7 @@ import { Chip } from '@heroui/chip'
 import { Card, CardBody } from '@heroui/card'
 import { Image } from '@heroui/image'
 import { formatTimeDifference } from '~/utils/time'
+import { resourceCardHref } from '~/utils/patch/resourceHref'
 import Link from 'next/link'
 import { KunPatchAttribute } from '~/components/kun/PatchAttribute'
 
@@ -20,7 +21,7 @@ export const UserResourceCard = ({ resource }: Props) => {
     <Card
       isPressable
       as={Link}
-      href={`/${resource.patchUniqueId}?tab=resources&resourceSection=${resource.section}&resourceId=${resource.id}`}
+      href={resourceCardHref(resource.patchUniqueId, resource.id)}
       className="w-full"
     >
       <CardBody className="p-4">

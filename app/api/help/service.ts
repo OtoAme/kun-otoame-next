@@ -31,6 +31,7 @@ import {
 } from '~/app/api/utils/message'
 import { markdownToHtml } from '~/app/api/utils/render/markdownToHtml'
 import { markdownToText } from '~/utils/markdownToText'
+import { resourceCardHref } from '~/utils/patch/resourceHref'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import { lookupMergedSurvivorId } from '~/lib/officialMirror/resolve'
 import type {
@@ -1465,7 +1466,7 @@ export const getHelpPost = async (
           id: post.resource.id,
           name: post.resource.name,
           section: post.resource.section,
-          href: `/${patch.unique_id}?tab=resources&resourceSection=${post.resource.section}&resourceId=${post.resource.id}`
+          href: resourceCardHref(patch.unique_id, post.resource.id)
         }
       : null
 

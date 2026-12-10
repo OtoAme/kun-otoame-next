@@ -382,7 +382,7 @@ describe('case feedback helpers (D16, D20, D22)', () => {
           }
         })
       })
-    ).toBe('/abcd1234?tab=resources&resourceSection=galgame&resourceId=7')
+    ).toBe('/abcd1234?resourceId=7')
     expect(
       caseTargetHref({
         targetType: 'comment',

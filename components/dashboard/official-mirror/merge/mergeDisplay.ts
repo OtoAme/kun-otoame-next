@@ -6,6 +6,7 @@ import {
   SUPPORTED_TYPE_MAP
 } from '~/constants/resource'
 import { formatChinaDateTime } from '~/utils/fixedTimezoneDate'
+import { resourceCardHref } from '~/utils/patch/resourceHref'
 import type {
   MergeListItem,
   MergeOption,
@@ -231,16 +232,11 @@ const UNIQUE_ID = /^[A-Za-z0-9]{8}$/
 /** The card on its public game page, or null without a valid page id. */
 export const cardPageHref = (card: {
   patchUniqueId: string
-  section: string
+  section?: string
   id: number
 }) => {
   if (!UNIQUE_ID.test(card.patchUniqueId)) return null
-  const params = new URLSearchParams({
-    tab: 'resources',
-    resourceSection: card.section,
-    resourceId: String(card.id)
-  })
-  return `/${card.patchUniqueId}?${params.toString()}`
+  return resourceCardHref(card.patchUniqueId, card.id)
 }
 
 export const linkStorageLabel = (storage: string) =>

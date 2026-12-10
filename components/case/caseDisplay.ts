@@ -11,6 +11,7 @@ import {
   caseTextHasGuideLink
 } from '~/constants/case'
 import type { CaseActorType } from '~/constants/case'
+import { resourceCardHref } from '~/utils/patch/resourceHref'
 import type {
   CaseKind,
   CaseMessage,
@@ -89,7 +90,7 @@ export const caseTargetHref = (
   }
   const resource = item.target.resource
   if (item.targetType === 'resource' && resource?.patch) {
-    return `/${resource.patch.uniqueId}?tab=resources&resourceSection=${resource.section}&resourceId=${resource.id}`
+    return resourceCardHref(resource.patch.uniqueId, resource.id)
   }
   const patch = resource?.patch ?? item.target.patch
   if (!patch) return null

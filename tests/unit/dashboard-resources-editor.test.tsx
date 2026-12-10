@@ -307,6 +307,10 @@ describe('dashboard resource list & detail editor', () => {
 
       // Detail pane shows "编辑" instead of "到游戏页编辑"
       expect(container.textContent).not.toContain('到游戏页编辑')
+      const viewFrontLink = [...container.querySelectorAll('a')].find(
+        (anchor) => anchor.textContent?.includes('在前台查看')
+      )
+      expect(viewFrontLink?.getAttribute('href')).toBe('/GAME0007?resourceId=7')
       const detailEditBtn = findButton('编辑')
       expect(detailEditBtn).toBeDefined()
 

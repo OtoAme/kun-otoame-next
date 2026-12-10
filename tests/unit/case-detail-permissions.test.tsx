@@ -12,7 +12,9 @@ const mocks = vi.hoisted(() => ({
   user: { uid: 2, name: '发布者甲', role: 1 }
 }))
 
-vi.mock('~/components/message/NotificationTargetReady', () => ({ NotificationTargetReady: () => null }))
+vi.mock('~/components/message/NotificationTargetReady', () => ({
+  NotificationTargetReady: () => null
+}))
 vi.mock('react-hot-toast', () => ({ default: mocks.toast }))
 vi.mock('~/utils/kunFetch', () => ({
   kunFetchGet: mocks.kunFetchGet,
@@ -717,7 +719,7 @@ describe('issue case detail permissions', () => {
     // 对象名直达资源所在的游戏页（D22）
     expect(
       [...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))
-    ).toContain('/abc?tab=resources&resourceSection=galgame&resourceId=7')
+    ).toContain('/abc?resourceId=7')
   })
 
   it('signs handler-side replies by who wrote them (M03-9)', async () => {

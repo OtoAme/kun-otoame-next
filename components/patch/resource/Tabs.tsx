@@ -220,20 +220,18 @@ export const ResourceTabs = ({
   }, [searchParams])
 
   useEffect(() => {
+    if (targetResourceId) {
+      const targetResource = resources.find(
+        (resource) => resource.id === targetResourceId
+      )
+      if (targetResource) {
+        setSelectedSection(targetResource.section as ResourceSection)
+        return
+      }
+    }
+
     if (targetResourceSection) {
       setSelectedSection(targetResourceSection)
-      return
-    }
-
-    if (!targetResourceId) {
-      return
-    }
-
-    const targetResource = resources.find(
-      (resource) => resource.id === targetResourceId
-    )
-    if (targetResource) {
-      setSelectedSection(targetResource.section as ResourceSection)
     }
   }, [resources, setSelectedSection, targetResourceId, targetResourceSection])
 

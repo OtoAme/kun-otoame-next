@@ -7,6 +7,7 @@ import { Badge } from '~/components/dashboard/ui/badge'
 import { Button } from '~/components/dashboard/ui/button'
 import { Card, CardContent, CardHeader } from '~/components/dashboard/ui/card'
 import { formatChinaDateTime } from '~/utils/fixedTimezoneDate'
+import { resourceCardHref } from '~/utils/patch/resourceHref'
 import type { BrokenLinkInboxItem } from '~/types/api/inbox'
 
 interface BrokenLinkInboxDetailProps {
@@ -34,7 +35,7 @@ export function BrokenLinkInboxDetail({ item }: BrokenLinkInboxDetailProps) {
   // 编辑走后端下发的控制台路径（整表单、完整基点、定位到该链接）；
   // 查看链接在前台资源页，同样定位到这条资源；无整条资源 DELETE。
   const editorHref = item.targetHref
-  const resourceHref = `/${link.patch.uniqueId}?tab=resources&resourceSection=${link.resource.section}&resourceId=${link.resourceId}`
+  const resourceHref = resourceCardHref(link.patch.uniqueId, link.resourceId)
 
   return (
     <Card>

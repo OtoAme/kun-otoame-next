@@ -1,3 +1,4 @@
+import { resourceCardHref } from '~/utils/patch/resourceHref'
 import type { OfficialMirrorResolveHit } from '~/types/api/officialMirror'
 
 export type ResolvedResourceLocation = OfficialMirrorResolveHit
@@ -30,14 +31,8 @@ export const parseResolvedResource = (
   return { patchId, patchUniqueId, section, resourceId }
 }
 
-export const resolvedResourceHref = (location: ResolvedResourceLocation) => {
-  const params = new URLSearchParams({
-    tab: 'resources',
-    resourceSection: location.section,
-    resourceId: String(location.resourceId)
-  })
-  return `/${location.patchUniqueId}?${params.toString()}`
-}
+export const resolvedResourceHref = (location: ResolvedResourceLocation) =>
+  resourceCardHref(location.patchUniqueId, location.resourceId)
 
 export const isResourceGoneMessage = (message: string) =>
   /资源不存在|资源已不存在|已合并或不存在|内容不存在或已不可用/.test(message)

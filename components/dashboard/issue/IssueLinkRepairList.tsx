@@ -23,6 +23,7 @@ import { Skeleton } from '~/components/dashboard/ui/skeleton'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { cn } from '~/lib/dashboard/utils'
 import { formatChinaDateTime } from '~/utils/fixedTimezoneDate'
+import { resourceCardHref } from '~/utils/patch/resourceHref'
 import type {
   LinkHealthBasis,
   LinkHealthListRow,
@@ -56,7 +57,7 @@ const basisOf = (row: LinkHealthListRow): LinkHealthBasis => ({
 })
 
 const resourceHref = (row: LinkHealthListRow) =>
-  `/${row.patch.uniqueId}?tab=resources&resourceSection=${row.resource.section}&resourceId=${row.resourceId}`
+  resourceCardHref(row.patch.uniqueId, row.resourceId)
 
 /**
  * 「链接待修复」分组（模块 04，M04-5）：发布者在「待我处理」看到自己的非

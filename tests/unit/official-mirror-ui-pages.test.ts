@@ -73,9 +73,9 @@ describe('official mirror pages', () => {
         requestGeneration: 2,
         currentGeneration: 2,
         attemptedDestinationIds: new Set(),
-        currentHref: '/old?tab=resources&resourceId=4'
+        currentHref: '/old?resourceId=4'
       })?.href
-    ).toBe('/abcd1234?tab=resources&resourceSection=galgame&resourceId=9')
+    ).toBe('/abcd1234?resourceId=9')
     expect(
       decideResolvedRedirect({
         location,

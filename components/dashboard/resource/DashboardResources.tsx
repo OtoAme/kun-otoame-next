@@ -45,6 +45,7 @@ import {
 import { cn } from '~/lib/dashboard/utils'
 import { kunFetchDelete } from '~/utils/kunFetch'
 import { formatChinaDateTime } from '~/utils/fixedTimezoneDate'
+import { resourceCardHref } from '~/utils/patch/resourceHref'
 import { recognizeResourceDiskKind } from '~/utils/resourceDiskKind'
 import type { AdminResource } from '~/types/api/admin'
 import {
@@ -71,8 +72,7 @@ const HEALTH_CLASS: Record<string, string> = {
   broken: 'border-red-600/40 text-red-700 dark:text-red-400'
 }
 
-const frontHref = (row: ResourceRow) =>
-  `/${row.uniqueId}?resourceId=${row.id}&resourceSection=${row.section}`
+const frontHref = (row: ResourceRow) => resourceCardHref(row.uniqueId, row.id)
 
 function StatusBadge({ status }: { status: number }) {
   return (

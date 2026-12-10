@@ -118,9 +118,7 @@ describe('BrokenLinkInboxDetail (broken-link inbox)', () => {
     const viewLink = [...container.querySelectorAll('a')].find((anchor) =>
       anchor.textContent?.includes('查看资源')
     )
-    expect(viewLink?.getAttribute('href')).toBe(
-      '/abc12345?tab=resources&resourceSection=galgame&resourceId=7'
-    )
+    expect(viewLink?.getAttribute('href')).toBe('/abc12345?resourceId=7')
     expect(container.querySelector('button[disabled]')).toBeNull()
   })
 

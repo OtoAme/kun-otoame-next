@@ -207,12 +207,10 @@ describe('issue link repair list (M04-5 链接待修复)', () => {
     expect(text).toContain('资源X')
     expect(text).toContain('条目A')
     expect(
-      [...container.querySelectorAll('a')].find((anchor) =>
-        anchor.textContent?.includes('去补链')
-      )?.getAttribute('href')
-    ).toBe(
-      '/abc12345?tab=resources&resourceSection=galgame&resourceId=7'
-    )
+      [...container.querySelectorAll('a')]
+        .find((anchor) => anchor.textContent?.includes('去补链'))
+        ?.getAttribute('href')
+    ).toBe('/abc12345?resourceId=7')
   })
 
   it('posts a verified basis after confirmation, and writes nothing on cancel', async () => {
