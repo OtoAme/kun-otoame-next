@@ -1,18 +1,7 @@
-/** Admin and resolve contracts for selective backup and stock merges. */
+/** Admin and resolve contracts for resource merges. */
 
 export const OFFICIAL_MIRROR_SECTIONS = ['galgame', 'patch'] as const
 export type OfficialMirrorSection = (typeof OFFICIAL_MIRROR_SECTIONS)[number]
-
-export const BACKUP_TABS = ['unbacked', 'rebackup', 'ignored'] as const
-export type BackupTab = (typeof BACKUP_TABS)[number]
-
-export const BACKUP_SORTS = [
-  'download_desc',
-  'download_asc',
-  'created_desc',
-  'created_asc'
-] as const
-export type BackupSort = (typeof BACKUP_SORTS)[number]
 
 export const MERGE_TABS = ['pending', 'dismissed', 'merged'] as const
 export type MergeTab = (typeof MERGE_TABS)[number]
@@ -72,7 +61,6 @@ export const MERGE_SIZE_TOLERANCE = 0.03
 export const MERGE_DISMISS_CARD_MAX = 50
 
 export const RESOURCE_NOTE_MAX = 10007
-export const IGNORE_REASON_MAX = 500
 export const MERGE_BATCH_MAX = 50
 export const OFFICIAL_MIRROR_PAGE_LIMIT = 100
 
@@ -122,46 +110,6 @@ export type BackupQueueAge = {
   resourceId: number
   since: string
   ageMs: number
-}
-
-export type BackupListItem = {
-  resourceId: number
-  name: string
-  section: OfficialMirrorSection
-  patchId: number
-  patchUniqueId: string
-  patchName: string
-  publisher: OfficialMirrorPublisher
-  download: number
-  externalLinkCount: number
-  latestExternalChangeAt: string | null
-  backupAt: string | null
-  tab: BackupTab
-  waitSince: string | null
-}
-
-export type BackupListResponse = {
-  items: BackupListItem[]
-  total: number
-  page: number
-  limit: number
-  counts: Record<BackupTab, number>
-  oldest: Record<'unbacked' | 'rebackup', BackupQueueAge | null>
-}
-
-export type BackupDetail = BackupListItem & {
-  note: string
-  links: OfficialMirrorLinkView[]
-  ignore: { at: string; byUserId: number | null; reason: string | null } | null
-  rebackupDismissedAt: string | null
-  basis: string
-}
-
-export type BackupMutationResult = {
-  changed: boolean
-  resourceId: number
-  tab: BackupTab | null
-  cacheRefreshed: boolean
 }
 
 export type MergeCardSummary = {

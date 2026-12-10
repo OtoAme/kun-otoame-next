@@ -17,7 +17,7 @@ const nav = vi.hoisted(() => {
   let snapshot = new URLSearchParams()
   const listeners = new Set<() => void>()
   return {
-    pathname: '/dashboard/backup',
+    pathname: '/dashboard/resource-merges',
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -77,75 +77,12 @@ vi.mock('~/utils/kunFetch', () => ({
   kunFetchPut: vi.fn(),
   kunFetchDelete: vi.fn()
 }))
-vi.mock('~/components/dashboard/inbox/ResourceEditForm', () => ({
-  ResourceEditForm: ({
-    resource,
-    successMessage
-  }: {
-    resource: { id: number }
-    successMessage?: string
-  }) => (
-    <div data-testid="resource-editor">
-      编辑资源 #{resource.id} {successMessage}
-    </div>
-  )
-}))
 
-import { DashboardBackup } from '~/components/dashboard/official-mirror/DashboardBackup'
 import { DashboardResourceMerges } from '~/components/dashboard/official-mirror/DashboardResourceMerges'
 import { MERGE_BATCH_STORAGE_KEY } from '~/components/dashboard/official-mirror/merge/useMergeBatchList'
 
 const gets: Pending[] = []
 const posts: Pending[] = []
-
-const backupRow = (
-  resourceId: number,
-  patchUniqueId: string,
-  authorId: number
-) => ({
-  resourceId,
-  name: `卡片${resourceId}`,
-  section: 'galgame',
-  patchId: 4,
-  patchUniqueId,
-  patchName: `游戏${resourceId}`,
-  publisher: { id: authorId, name: `发布者${authorId}` },
-  download: 3,
-  externalLinkCount: 1,
-  latestExternalChangeAt: null,
-  backupAt: null,
-  tab: 'unbacked' as const,
-  waitSince: null
-})
-
-const backupList = (rows: ReturnType<typeof backupRow>[]) => ({
-  items: rows,
-  total: rows.length,
-  page: 1,
-  limit: 30,
-  counts: { unbacked: rows.length, rebackup: 1, ignored: 0 },
-  oldest: { unbacked: null, rebackup: null }
-})
-
-const backupDetail = (row: ReturnType<typeof backupRow>) => ({
-  ...row,
-  note: '备份备注',
-  links: [
-    {
-      id: 1,
-      storage: 'user',
-      content: LONG_LINK,
-      size: '',
-      version: 1,
-      sortOrder: 1,
-      changedAt: null,
-      backedUpAt: null
-    }
-  ],
-  ignore: null,
-  rebackupDismissedAt: null,
-  basis: BASIS
-})
 
 type Section = 'galgame' | 'patch'
 
@@ -331,7 +268,7 @@ describe('official mirror page behavior', () => {
     vi.clearAllMocks()
     gets.length = 0
     posts.length = 0
-    nav.pathname = '/dashboard/backup'
+    nav.pathname = '/dashboard/resource-merges'
     nav.reset('id=11')
     mocks.get.mockImplementation(
       (url: string, params?: Record<string, unknown>) => {
@@ -348,7 +285,7 @@ describe('official mirror page behavior', () => {
       }
     )
     dom = new JSDOM('<!doctype html><div id="root"></div>', {
-      url: 'http://localhost/dashboard/backup'
+      url: 'http://localhost/dashboard/resource-merges'
     })
     const element = dom.window.Element.prototype
     if (!element.hasPointerCapture) {
@@ -549,191 +486,6 @@ describe('official mirror page behavior', () => {
     })
     await settle()
   }
-
-  const mountBackup = async () => {
-    const rows = [backupRow(11, 'abcd1234', 7), backupRow(12, 'efgh5678', 8)]
-    await act(async () => {
-      root.render(<DashboardBackup reviewer={{ id: 3, role: 3 }} />)
-    })
-    await resolveUrl('/admin/backup', backupList(rows))
-    await resolveUrl('/admin/backup', backupList(rows))
-    await resolveUrl('/admin/backup/detail', backupDetail(rows[0]), {
-      resourceId: 11
-    })
-  }
-
-  it('keeps three backup tabs, cancels without a write, and retries cache without saving again', async () => {
-    await mountBackup()
-    const tokens = (el: Element | null) => el?.className.split(/\s+/) ?? []
-    const pageRoot = dom.window.document.querySelector('#root > div')
-    expect(tokens(pageRoot)).toEqual(
-      expect.arrayContaining(['min-h-0', 'flex-1'])
-    )
-    const listScroll = dom.window.document.querySelector('[data-list-scroll]')
-    const pageNav = dom.window.document.querySelector('[data-page-nav]')
-    const nextPage = dom.window.document.querySelector('[aria-label="下一页"]')
-    const prevPage = dom.window.document.querySelector('[aria-label="上一页"]')
-    const pageInput = dom.window.document.querySelector('[aria-label="页码"]')
-    expect(listScroll).not.toBeNull()
-    expect(tokens(listScroll)).toEqual(
-      expect.arrayContaining(['flex-1', 'overflow-y-auto'])
-    )
-    expect(pageNav).not.toBeNull()
-    expect(nextPage).not.toBeNull()
-    expect(prevPage).not.toBeNull()
-    expect(pageInput).not.toBeNull()
-    expect(pageNav?.contains(nextPage)).toBe(true)
-    expect(pageNav?.contains(prevPage)).toBe(true)
-    expect(pageNav?.contains(pageInput)).toBe(true)
-    expect(listScroll?.contains(pageNav)).toBe(false)
-    expect(listScroll?.contains(nextPage)).toBe(false)
-    expect(
-      [...dom.window.document.querySelectorAll('h2')].filter(
-        (heading) => heading.textContent === '站方备份'
-      )
-    ).toHaveLength(1)
-    expect(text()).toContain('未备份')
-    expect(text()).toContain('待重新备份')
-    expect(text()).toContain('已忽略')
-    expect(text()).toContain(LONG_LINK)
-    expect(
-      dom.window.document.querySelector('.break-all')?.textContent
-    ).toContain(LONG_LINK)
-    const candidate = [...dom.window.document.querySelectorAll('a')].find(
-      (item) => item.textContent?.includes('核对合并候选')
-    )
-    expect(candidate?.getAttribute('href')).toBe(
-      '/dashboard/resource-merges?id=11'
-    )
-
-    await click(buttonNamed('忽略', true))
-    expect(text()).toContain('忽略后，这张卡片保持不备份')
-    await click(buttonNamed('取消'))
-    expect(posts).toEqual([])
-
-    await click(buttonNamed('忽略', true))
-    await confirmDialog('忽略')
-    expect(postNamed('/admin/backup/ignore')).toHaveLength(1)
-    expect(postNamed('/admin/backup/ignore')[0]?.params).toEqual({
-      resourceId: 11
-    })
-    await act(async () => {
-      posts[0]?.resolve({
-        changed: true,
-        resourceId: 11,
-        tab: 'ignored',
-        cacheRefreshed: false
-      })
-    })
-    expect(text()).toContain('已保存，页面缓存没有刷新')
-    const refresh = buttonNamed('仅刷新缓存')
-    await click(refresh)
-    expect(postNamed('/admin/backup/ignore')).toHaveLength(1)
-    expect(postNamed('/admin/backup/refresh-cache')).toEqual([
-      expect.objectContaining({
-        params: { uniqueIds: ['abcd1234'], authorIds: [7] }
-      })
-    ])
-    await act(async () => {
-      postNamed('/admin/backup/refresh-cache')[0]?.resolve({
-        uniqueIds: ['abcd1234'],
-        authorIds: [7],
-        cacheRefreshed: true
-      })
-    })
-    expect(text()).toContain('页面缓存已刷新')
-    expect(postNamed('/admin/resource-merges/merge')).toEqual([])
-    await click(buttonNamed('待重新备份'))
-    expect(nav.getSnapshot().get('tab')).toBe('rebackup')
-    await click(buttonNamed('已忽略'))
-    expect(nav.getSnapshot().get('tab')).toBe('ignored')
-  })
-
-  it('does not open an editor for a late response from another resource', async () => {
-    await mountBackup()
-    await click(buttonNamed('去添加备份'))
-    const editorCall = gets.find((item) => item.url === '/admin/resource')
-    expect(editorCall?.params).toMatchObject({ resourceId: 11 })
-    const row = [...dom.window.document.querySelectorAll('tr')].find((item) =>
-      item.textContent?.includes('游戏12')
-    )
-    if (!row) throw new Error('找不到第二张卡片')
-    await click(row)
-    await resolveUrl(
-      '/admin/backup/detail',
-      backupDetail(backupRow(12, 'efgh5678', 8)),
-      {
-        resourceId: 12
-      }
-    )
-    await act(async () => {
-      editorCall?.resolve({
-        resources: [{ id: 11, baseLinks: [{ id: 1 }] }]
-      })
-    })
-    await settle()
-    expect(
-      dom.window.document.querySelector('[data-testid="resource-editor"]')
-    ).toBeNull()
-    expect(text()).not.toContain('添加站方备份')
-
-    await click(buttonNamed('去添加备份'))
-    const current = gets.find(
-      (item) => item.url === '/admin/resource' && item.params.resourceId === 12
-    )
-    await act(async () => {
-      current?.resolve({
-        resources: [{ id: 12, baseLinks: [{ id: 2 }] }]
-      })
-    })
-    await settle()
-    expect(text()).toContain('编辑资源 #12')
-    const previous = [...dom.window.document.querySelectorAll('tr')].find(
-      (item) => item.textContent?.includes('游戏11')
-    )
-    if (!previous) throw new Error('找不到第一张卡片')
-    await click(previous)
-    expect(
-      dom.window.document.querySelector('[data-testid="resource-editor"]')
-    ).toBeNull()
-  })
-
-  const dropFinishedBackup = async (remainingId: number) => {
-    const remaining = backupRow(remainingId, 'efgh5678', 8)
-    await resolveUrl('/admin/backup', backupList([remaining]), { limit: 1 })
-    await resolveUrl('/admin/backup', backupList([remaining]))
-  }
-
-  it('keeps the cache failure after the finished backup leaves the list', async () => {
-    await mountBackup()
-    await click(buttonNamed('忽略', true))
-    await confirmDialog('忽略')
-    await act(async () => {
-      postNamed('/admin/backup/ignore')[0]?.resolve({
-        changed: true,
-        resourceId: 11,
-        tab: 'ignored',
-        cacheRefreshed: false
-      })
-    })
-    expect(text()).toContain('已保存，页面缓存没有刷新')
-    await dropFinishedBackup(12)
-    expect(text()).toContain('卡片12')
-    expect(text()).not.toContain('卡片11')
-    expect(text()).not.toContain(LONG_LINK)
-    expect(text()).not.toContain('资源 #11')
-    expect(text()).toContain('选择一条资源查看全文与操作')
-    expect(text()).toContain('已保存，页面缓存没有刷新')
-    await click(buttonNamed('仅刷新缓存', true))
-    expect(postNamed('/admin/backup/ignore')).toHaveLength(1)
-    expect(postNamed('/admin/backup/refresh-cache')).toEqual([
-      expect.objectContaining({
-        params: { uniqueIds: ['abcd1234'], authorIds: [7] }
-      })
-    ])
-    expect(postNamed('/admin/backup/unignore')).toEqual([])
-    expect(postNamed('/admin/backup/dismiss')).toEqual([])
-  })
 
   // ---------------------------------------------------------------- merges
 
@@ -1124,12 +876,12 @@ describe('official mirror page behavior', () => {
     await click(buttonNamed('仅刷新缓存', true))
     expect(postNamed('/admin/resource-merges/merge')).toHaveLength(1)
     expect(postNamed('/admin/resource-merges/batch')).toEqual([])
-    expect(postNamed('/admin/backup/refresh-cache')).toEqual([
+    expect(postNamed('/admin/resource-merges/refresh-cache')).toEqual([
       expect.objectContaining({
         params: { uniqueIds: ['abcd1234'], authorIds: [7, 8] }
       })
     ])
-    await resolvePost(postNamed('/admin/backup/refresh-cache')[0], {
+    await resolvePost(postNamed('/admin/resource-merges/refresh-cache')[0], {
       uniqueIds: ['abcd1234'],
       authorIds: [7, 8],
       cacheRefreshed: true
@@ -1505,9 +1257,9 @@ describe('official mirror page behavior', () => {
     expect(postNamed('/admin/resource-merges/batch')).toHaveLength(1)
     expect(postNamed('/admin/resource-merges/merge')).toEqual([])
     expect(
-      postNamed('/admin/backup/refresh-cache').map((item) => item.params)
+      postNamed('/admin/resource-merges/refresh-cache').map((item) => item.params)
     ).toEqual([{ uniqueIds: ['abcd1234'], authorIds: [7, 8] }])
-    await resolvePost(postNamed('/admin/backup/refresh-cache')[0], {
+    await resolvePost(postNamed('/admin/resource-merges/refresh-cache')[0], {
       uniqueIds: ['abcd1234'],
       authorIds: [7, 8],
       cacheRefreshed: true

@@ -1,10 +1,9 @@
 /**
- * 列表行需要数字 id。备份行的 id 是 resourceId，合并行的 id 是用户卡片 id。
+ * 合并列表行的数字 id 是用户卡片 id。
  * 字段以 types/api/officialMirror.ts 为准，这里只核对界面依赖的身份与形状。
  */
 
 import type {
-  BackupListItem,
   MergeDismissCardResult,
   MergeListItem,
   MergeOptionsResponse,
@@ -14,9 +13,6 @@ import type {
 import { MERGE_TABS } from '~/types/api/officialMirror'
 
 export {
-  BACKUP_SORTS,
-  BACKUP_TABS,
-  IGNORE_REASON_MAX,
   MERGE_BATCH_MAX,
   MERGE_DISMISS_CARD_MAX,
   MERGE_SORTS,
@@ -25,11 +21,6 @@ export {
 } from '~/types/api/officialMirror'
 
 export type {
-  BackupDetail,
-  BackupListItem,
-  BackupListResponse,
-  BackupMutationResult,
-  BackupTab,
   MergeBatchResult,
   MergeDismissCardResult,
   MergeHistoryEntry,
@@ -49,7 +40,6 @@ export type {
 
 export const BACKUP_BASIS_PATTERN = /^[a-f0-9]{64}$/
 
-export type BackupListRow = BackupListItem & { id: number }
 export type MergeListRow = MergeListItem & { id: number }
 
 const positiveId = (value: unknown): value is number =>
@@ -59,13 +49,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 
 export const isBackupBasis = (value: string) => BACKUP_BASIS_PATTERN.test(value)
-
-export const acceptBackupListRow = (value: unknown): BackupListRow | null => {
-  if (!value || typeof value !== 'object') return null
-  const resourceId = (value as { resourceId?: unknown }).resourceId
-  if (!positiveId(resourceId)) return null
-  return { ...(value as BackupListItem), id: resourceId }
-}
 
 export const acceptMergeListRow = (value: unknown): MergeListRow | null => {
   if (!value || typeof value !== 'object') return null

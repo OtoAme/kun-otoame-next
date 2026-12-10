@@ -1,6 +1,33 @@
 import { describe, expect, it } from 'vitest'
 
-import { resourceSearchPlaceholder } from '~/components/dashboard/resource/resourceFilters'
+import {
+  RESOURCE_LIST_CONFIG,
+  resourceFilterChips,
+  resourceSearchPlaceholder
+} from '~/components/dashboard/resource/resourceFilters'
+
+describe('resource storage filters', () => {
+  it('canonicalizes supported storage values and rejects an empty selection', () => {
+    const parse = RESOURCE_LIST_CONFIG.filters!.storage
+    expect(parse('user,s3,touchgal,user')).toBe('touchgal,s3,user')
+    expect(parse('unknown,user')).toBe('user')
+    expect(parse('unknown')).toBeNull()
+    expect(parse('')).toBeNull()
+  })
+
+  it('shows a removable storage chip with readable labels', () => {
+    expect(resourceFilterChips({ storage: 'touchgal,s3,user' })).toEqual([
+      {
+        key: 'storage',
+        label: '存储：OtoAme、对象存储、自定义'
+      }
+    ])
+    expect(resourceFilterChips({ storage: 'user' })).toEqual([
+      { key: 'storage', label: '存储：自定义' }
+    ])
+    expect(resourceFilterChips({ storage: '' })).toEqual([])
+  })
+})
 
 describe('resource search placeholder', () => {
   it('names what the default scope matches, without links', () => {

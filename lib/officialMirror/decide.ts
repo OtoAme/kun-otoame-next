@@ -99,75 +99,8 @@ export const linkChangedAt = (
   return new Date(Math.max(...times))
 }
 
-const maxDate = (values: (Date | null)[]) => {
-  const times = values.flatMap((value) =>
-    value && !Number.isNaN(value.getTime()) ? [value.getTime()] : []
-  )
-  if (!times.length) return null
-  return new Date(Math.max(...times))
-}
-
-const minDate = (values: (Date | null)[]) => {
-  const times = values.flatMap((value) =>
-    value && !Number.isNaN(value.getTime()) ? [value.getTime()] : []
-  )
-  if (!times.length) return null
-  return new Date(Math.min(...times))
-}
-
-export const backupTime = (card: Pick<MirrorCard, 'links'>) =>
-  maxDate(
-    card.links
-      .filter((link) => link.storage === 'touchgal')
-      .map((link) => linkChangedAt(link))
-  )
-
 export const externalLinks = (card: Pick<MirrorCard, 'links'>) =>
   card.links.filter((link) => link.storage === 'user')
-
-/** Queue membership from current facts. Ignored wins over the other tabs. */
-export const queueTab = (
-  card: Pick<MirrorCard, 'status' | 'role' | 'publisherLeftAt' | 'links'> & {
-    ignoredAt: Date | null
-    rebackupDismissedAt: Date | null
-  }
-) => {
-  if (card.status !== 0 || card.role > 2 || card.publisherLeftAt) return null
-  const external = externalLinks(card)
-  if (!external.length) return null
-  if (card.ignoredAt) return 'ignored' as const
-  const backedUpAt = backupTime(card)
-  if (!backedUpAt) return 'unbacked' as const
-  const triggered = external.some((link) => {
-    const changedAt = linkChangedAt(link)
-    if (!changedAt || changedAt <= backedUpAt) return false
-    return !card.rebackupDismissedAt || changedAt > card.rebackupDismissedAt
-  })
-  return triggered ? ('rebackup' as const) : null
-}
-
-/** Wait start for 09. Ignore time is not a wait start. */
-export const queueWaitSince = (
-  card: Pick<MirrorCard, 'links'> & { rebackupDismissedAt: Date | null },
-  tab: 'unbacked' | 'rebackup' | 'ignored' | null
-) => {
-  if (tab === 'unbacked') {
-    return minDate(externalLinks(card).map((link) => link.attachedAt))
-  }
-  if (tab !== 'rebackup') return null
-  const backedUpAt = backupTime(card)
-  if (!backedUpAt) return null
-  return minDate(
-    externalLinks(card).map((link) => {
-      const changedAt = linkChangedAt(link)
-      if (!changedAt || changedAt <= backedUpAt) return null
-      if (card.rebackupDismissedAt && changedAt <= card.rebackupDismissedAt) {
-        return null
-      }
-      return changedAt
-    })
-  )
-}
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null)
 
@@ -188,28 +121,6 @@ export const digestBasis = (facts: unknown) =>
   createHash('sha256')
     .update(JSON.stringify(stable(facts)))
     .digest('hex')
-
-export const backupBasisFacts = (
-  card: Pick<MirrorCard, 'id' | 'status' | 'role' | 'publisherLeftAt' | 'links'>
-) => ({
-  resourceId: card.id,
-  status: card.status,
-  role: card.role,
-  publisherLeftAt: iso(card.publisherLeftAt),
-  links: [...card.links]
-    .sort((left, right) => left.id - right.id)
-    .map((link) => ({
-      id: link.id,
-      storage: link.storage,
-      content: link.content,
-      version: link.version,
-      sortOrder: link.sortOrder,
-      changedAt: iso(linkChangedAt(link))
-    }))
-})
-
-export const backupBasis = (card: Parameters<typeof backupBasisFacts>[0]) =>
-  digestBasis(backupBasisFacts(card))
 
 const sameSet = (left: string[], right: string[]) => {
   if (left.length !== right.length) return false

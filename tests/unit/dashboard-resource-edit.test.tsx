@@ -181,6 +181,66 @@ describe('in-console resource editor', () => {
     expect(button('保存修改').disabled).toBe(false)
   })
 
+  it('fills otoame for the selected link, enables saving and respects the form lock', async () => {
+    const item = resource()
+    item.baseLinks = [
+      { id: 11, version: 3 },
+      { id: 12, version: 4 }
+    ]
+    item.links.push({
+      ...item.links[0],
+      id: 12,
+      sortOrder: 1,
+      content: 'https://example.test/b'
+    })
+    let finish!: (value: unknown) => void
+    mocks.put.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    await render({ resource: item, disabled: true })
+    const password = container.querySelector(
+      '#workspace-link-1-password'
+    ) as HTMLInputElement
+    const fillButtons = [...container.querySelectorAll('button')].filter(
+      (item) => item.textContent === 'otoame'
+    )
+    expect(fillButtons).toHaveLength(2)
+    expect(fillButtons[1].disabled).toBe(true)
+    await act(async () => fillButtons[1].click())
+    expect(password.value).toBe('')
+    expect(button('保存修改').disabled).toBe(true)
+    expect(mocks.put).not.toHaveBeenCalled()
+
+    await render({ resource: item, disabled: false })
+    expect(fillButtons[1].disabled).toBe(false)
+    await act(async () => fillButtons[1].click())
+    expect(password.value).toBe('otoame')
+    expect(
+      (container.querySelector('#workspace-link-0-password') as HTMLInputElement)
+        .value
+    ).toBe('')
+    expect(button('保存修改').disabled).toBe(false)
+    expect(mocks.put).not.toHaveBeenCalled()
+    await act(async () => button('保存修改').click())
+    expect(mocks.put).toHaveBeenCalledTimes(1)
+    expect(mocks.put).toHaveBeenCalledWith(
+      '/admin/resource',
+      expect.objectContaining({
+        resourceId: 5,
+        links: [
+          expect.objectContaining({ id: 11, password: '' }),
+          expect.objectContaining({ id: 12, password: 'otoame' })
+        ]
+      })
+    )
+    expect(fillButtons.every((item) => item.disabled)).toBe(true)
+    await act(async () => finish({ id: 5, links: [], linkChecks: [] }))
+    expect(saved).toHaveBeenCalledOnce()
+  })
+
   it('focuses the requested link and explains saving without review wording', async () => {
     await render({
       focusLinkId: 11,

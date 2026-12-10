@@ -7,7 +7,7 @@
  * exits 1. This file does not read an env file and does not start Next.
  *
  * REAL means the browser called the running server. INTERCEPT means this
- * script changed one ignore response so cacheRefreshed is false after that
+ * script changed one merge response so cacheRefreshed is false after that
  * real write; the following cache retry is not intercepted.
  */
 import assert from 'node:assert/strict'
@@ -43,8 +43,6 @@ type Ids = {
   authorId: number
   adminId: number
   unbacked: { patch: string; resourceId: number }
-  rebackup: { patch: string; resourceId: number }
-  ignored: { patch: string; resourceId: number }
   highA: Pair
   highB: Pair
   highC: Pair
@@ -309,48 +307,6 @@ const seed = async (pool: Pool): Promise<Ids> => {
       changedAt: '2026-11-01T00:00:00.000Z'
     })
 
-    const rebackupPatch = await patch(patchUid('a2'), '重新备份游戏')
-    const rebackupId = await resource({
-      patchId: rebackupPatch,
-      userId: authorId,
-      name: '待重新备份卡',
-      created: '2026-11-01T00:00:00.000Z'
-    })
-    await link({
-      resourceId: rebackupId,
-      storage: 'touchgal',
-      content: 'https://example.invalid/backup',
-      changedAt: '2026-11-01T00:00:00.000Z'
-    })
-    await link({
-      resourceId: rebackupId,
-      storage: 'user',
-      content: 'https://example.invalid/changed',
-      changedAt: '2026-11-03T00:00:00.000Z'
-    })
-
-    const ignoredPatch = await patch(patchUid('a3'), '已忽略游戏')
-    const ignoredId = await resource({
-      patchId: ignoredPatch,
-      userId: authorId,
-      name: '已忽略卡',
-      created: '2026-11-01T00:00:00.000Z'
-    })
-    await link({
-      resourceId: ignoredId,
-      storage: 'user',
-      content: 'https://example.invalid/ignored',
-      changedAt: '2026-11-01T00:00:00.000Z'
-    })
-    await client.query(
-      `
-        INSERT INTO public.patch_resource_backup_state
-          (resource_id, ignored_at, ignored_by_user_id, ignore_reason)
-        VALUES ($1, CURRENT_TIMESTAMP, $2, 'seeded')
-      `,
-      [ignoredId, adminId]
-    )
-
     const handoverPatch = await patch(patchUid('c1'), '交接游戏')
     const handoverId = await resource({
       patchId: handoverPatch,
@@ -422,8 +378,6 @@ const seed = async (pool: Pool): Promise<Ids> => {
       authorId,
       adminId,
       unbacked: { patch: patchUid('a1'), resourceId: unbackedId },
-      rebackup: { patch: patchUid('a2'), resourceId: rebackupId },
-      ignored: { patch: patchUid('a3'), resourceId: ignoredId },
       highA: await pair({
         uniqueId: patchUid('b1'),
         userName: '高置信甲',
@@ -553,42 +507,6 @@ const layoutPass = async (
   const { context, page } = await openAs(browser, adminToken, viewport)
   try {
     await page.goto(
-      `${ORIGIN}/dashboard/backup?id=${ids.unbacked.resourceId}`,
-      { waitUntil: 'domcontentloaded' }
-    )
-    await page.getByText('未备份长链').first().waitFor()
-    await assertLongLinkFits(page, label)
-    await shot(page, `${label}-backup-long-link.png`)
-    await revealList(page)
-    await page.getByRole('tab', { name: /未备份/ }).waitFor()
-    await page.getByRole('tab', { name: /待重新备份/ }).click()
-    await page.getByText('待重新备份卡').first().waitFor()
-    await page.getByRole('tab', { name: /已忽略/ }).click()
-    await page.getByText('已忽略卡').first().waitFor()
-    await page.getByRole('tab', { name: /未备份/ }).click()
-    await page.getByText('未备份长链').first().waitFor()
-    let ignoreCalls = 0
-    page.on('request', (request) => {
-      if (
-        request.method() === 'POST' &&
-        request.url().includes('/api/admin/backup/ignore')
-      ) {
-        ignoreCalls += 1
-      }
-    })
-    await page.goto(
-      `${ORIGIN}/dashboard/backup?id=${ids.unbacked.resourceId}`,
-      { waitUntil: 'domcontentloaded' }
-    )
-    await page.getByRole('button', { name: '忽略', exact: true }).click()
-    await page.getByRole('alertdialog').waitFor()
-    await page.keyboard.press('Escape')
-    await page.getByRole('alertdialog').waitFor({ state: 'hidden' })
-    assert.equal(ignoreCalls, 0, `${label} Escape sent an ignore write`)
-    await shot(page, `${label}-keyboard-cancel.png`)
-    console.log(`PASS ${label} backup tabs, long link, keyboard cancel wrote nothing`)
-
-    await page.goto(
       `${ORIGIN}/dashboard/resource-merges?id=${ids.highA.userResourceId}`,
       { waitUntil: 'domcontentloaded' }
     )
@@ -701,101 +619,6 @@ const writePass = async (
   const mobile = { width: 390, height: 844 }
   const { context, page } = await openAs(browser, adminToken, desktop)
   try {
-    let ignoreCalls = 0
-    page.on('request', (request) => {
-      if (
-        request.method() === 'POST' &&
-        request.url().includes('/api/admin/backup/ignore')
-      ) {
-        ignoreCalls += 1
-      }
-    })
-    await page.route('**/api/admin/backup/ignore', async (route) => {
-      const response = await route.fetch()
-      const text = await response.text()
-      let body = text
-      try {
-        const parsed = JSON.parse(text) as { cacheRefreshed?: boolean }
-        if (parsed && typeof parsed === 'object') {
-          console.log(
-            `INTERCEPT ignore response cacheRefreshed ${String(parsed.cacheRefreshed)} -> false after the REAL write`
-          )
-          parsed.cacheRefreshed = false
-          body = JSON.stringify(parsed)
-        }
-      } catch {
-        body = text
-      }
-      const headers = response.headers()
-      delete headers['content-length']
-      await route.fulfill({ status: response.status(), headers, body })
-    })
-    await page.goto(
-      `${ORIGIN}/dashboard/backup?id=${ids.unbacked.resourceId}`,
-      { waitUntil: 'domcontentloaded' }
-    )
-    await page.getByRole('button', { name: '忽略', exact: true }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: '忽略', exact: true }).click()
-    await page.getByText('已保存，页面缓存没有刷新').waitFor()
-    await page.locator('.break-all', { hasText: 'long-link-' }).waitFor({
-      state: 'detached'
-    })
-    await page.getByRole('button', { name: '仅刷新缓存', exact: true }).waitFor()
-    await page.setViewportSize(mobile)
-    await shot(page, 'mobile-cache-retained.png')
-    await page.setViewportSize(desktop)
-    await shot(page, 'desktop-cache-retained.png')
-    const refreshResponsePromise = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'POST' &&
-        response.url().includes('/api/admin/backup/refresh-cache')
-    )
-    await page.getByRole('button', { name: '仅刷新缓存', exact: true }).click()
-    const refreshResponse = await refreshResponsePromise
-    const refreshRequestBody = refreshResponse.request().postDataJSON() as {
-      uniqueIds?: string[]
-      authorIds?: number[]
-    }
-    const refreshResult = (await refreshResponse.json()) as {
-      uniqueIds?: string[]
-      cacheRefreshed?: boolean
-    }
-    assert.equal(refreshResponse.status(), 200)
-    assert.equal(refreshResult.cacheRefreshed, true)
-    assert.deepEqual(refreshRequestBody.uniqueIds, [ids.unbacked.patch])
-    assert.deepEqual(refreshRequestBody.authorIds, [ids.authorId])
-    assert.deepEqual(refreshResult.uniqueIds, [ids.unbacked.patch])
-    await page.getByText('已保存，页面缓存已刷新。').waitFor()
-    assert.equal(ignoreCalls, 1, 'cache retry repeated the ignore write')
-    console.log(
-      'REAL POST /api/admin/backup/refresh-cache; INTERCEPT ignore stayed at 1 after retry'
-    )
-    await page.unroute('**/api/admin/backup/ignore')
-
-    await page.goto(`${ORIGIN}/dashboard/backup?tab=ignored`, {
-      waitUntil: 'domcontentloaded'
-    })
-    await page.getByRole('tab', { name: /已忽略/ }).waitFor()
-    await page.getByText('未备份长链').first().click()
-    await page.getByRole('button', { name: '撤销忽略', exact: true }).click()
-    const unignoreResponse = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'POST' &&
-        response.url().includes('/api/admin/backup/unignore') &&
-        response.status() === 200
-    )
-    await page
-      .getByRole('alertdialog')
-      .getByRole('button', { name: '撤销忽略', exact: true })
-      .click()
-    await unignoreResponse
-    const ignored = await pool.query<{ ignored_at: Date | null }>(
-      `SELECT ignored_at FROM public.patch_resource_backup_state WHERE resource_id = $1`,
-      [ids.unbacked.resourceId]
-    )
-    assert.equal(ignored.rows[0]?.ignored_at ?? null, null)
-    console.log('REAL POST /api/admin/backup/unignore cleared ignored_at')
-
     await confirmPair(page, ids.highB.userName)
     await confirmPair(page, ids.highC.userName)
     await revealList(page)
@@ -829,6 +652,27 @@ const writePass = async (
     await shot(page, 'desktop-batch-result.png')
     console.log('REAL POST /api/admin/resource-merges/batch excluded the manual pair')
 
+    let mergeCalls = 0
+    page.on('request', (request) => {
+      if (
+        request.method() === 'POST' &&
+        new URL(request.url()).pathname === '/api/admin/resource-merges/merge'
+      ) {
+        mergeCalls += 1
+      }
+    })
+    await page.route('**/api/admin/resource-merges/merge', async (route) => {
+      const response = await route.fetch()
+      const result = await response.json()
+      assert.equal(result.userResourceId, ids.highA.userResourceId)
+      const headers = response.headers()
+      delete headers['content-length']
+      await route.fulfill({
+        status: response.status(),
+        headers,
+        body: JSON.stringify({ ...result, cacheRefreshed: false })
+      })
+    })
     await page.goto(
       `${ORIGIN}/dashboard/resource-merges?id=${ids.highA.userResourceId}`,
       { waitUntil: 'domcontentloaded' }
@@ -857,6 +701,28 @@ const writePass = async (
     const mergeResponse = await mergeRequest
     assert.equal(mergeResponse.status(), 200)
     console.log('REAL POST /api/admin/resource-merges/merge')
+    await page.getByText('页面缓存没有刷新。', { exact: true }).waitFor()
+    await page.setViewportSize(mobile)
+    await shot(page, 'mobile-cache-retained.png')
+    await page.setViewportSize(desktop)
+    await shot(page, 'desktop-cache-retained.png')
+    const refreshResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === '/api/admin/resource-merges/refresh-cache'
+    )
+    await page.getByRole('button', { name: '仅刷新缓存', exact: true }).click()
+    const refreshed = await refreshResponse
+    assert.equal(refreshed.status(), 200)
+    assert.deepEqual(refreshed.request().postDataJSON(), {
+      uniqueIds: [ids.highA.patch],
+      authorIds: [ids.authorId, ids.adminId]
+    })
+    assert.equal((await refreshed.json()).cacheRefreshed, true)
+    await page.getByText('页面缓存已刷新。', { exact: true }).waitFor()
+    assert.equal(mergeCalls, 1, 'cache retry repeated the merge write')
+    await page.unroute('**/api/admin/resource-merges/merge')
+    console.log('REAL POST /api/admin/resource-merges/refresh-cache; INTERCEPT merge stayed at 1 after retry')
 
     const relocated = page.waitForResponse(
       (response) =>

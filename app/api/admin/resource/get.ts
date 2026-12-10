@@ -108,6 +108,8 @@ export const buildAdminResourceWhere = (
   if (input.status) and.push({ status: { in: input.status } })
   if (input.publisher === 'official') and.push({ user: { role: { gte: 3 } } })
   if (input.publisher === 'user') and.push({ user: { role: { lt: 3 } } })
+  if (input.storage)
+    and.push({ links: { some: { storage: { in: input.storage } } } })
   if (input.type) and.push({ type: { hasSome: input.type } })
   if (input.language) and.push({ language: { hasSome: input.language } })
   if (input.platform) and.push({ platform: { hasSome: input.platform } })

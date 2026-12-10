@@ -8,6 +8,9 @@ export const POST = async (req: NextRequest) =>
   withMirrorAdmin(req, async () => {
     const input = await kunParsePostBody(req, officialMirrorCacheRefreshSchema)
     if (typeof input === 'string') return input
-    const cacheRefreshed = await refreshAfterCommit('backup-refresh-cache', input)
+    const cacheRefreshed = await refreshAfterCommit(
+      'resource-merges-refresh-cache',
+      input
+    )
     return { ...input, cacheRefreshed }
   })

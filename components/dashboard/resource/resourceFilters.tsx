@@ -7,6 +7,7 @@ import {
   type FilterChip,
   type FilterContext
 } from '~/components/dashboard/page/SearchableListPage'
+import { Button } from '~/components/dashboard/ui/button'
 import { Checkbox } from '~/components/dashboard/ui/checkbox'
 import { Input } from '~/components/dashboard/ui/input'
 import { Label } from '~/components/dashboard/ui/label'
@@ -23,6 +24,7 @@ import {
   SUPPORTED_LANGUAGE_MAP,
   SUPPORTED_PLATFORM,
   SUPPORTED_PLATFORM_MAP,
+  SUPPORTED_RESOURCE_LINK,
   SUPPORTED_TYPE,
   SUPPORTED_TYPE_MAP,
   type ResourceSection
@@ -49,6 +51,11 @@ const SEARCH_FIELD_LABELS: Options = {
   id: '资源 ID'
 }
 const PUBLISHER_LABELS: Options = { official: '官方', user: '用户' }
+const STORAGE_LABELS: Options = {
+  touchgal: 'OtoAme',
+  s3: '对象存储',
+  user: '自定义'
+}
 const HEALTH_LABELS: Options = {
   broken: '有失效链接',
   attention: '有疑似失效或有争议链接',
@@ -95,6 +102,7 @@ export const RESOURCE_LIST_CONFIG: SearchableListConfig = {
     publisher: oneOf(PUBLISHER_LABELS),
     hasStaffBackup: oneOf(YES_NO),
     staffMaintained: oneOf(YES_NO),
+    storage: listOf(SUPPORTED_RESOURCE_LINK),
     type: listOf(SUPPORTED_TYPE),
     language: listOf(SUPPORTED_LANGUAGE),
     platform: listOf(SUPPORTED_PLATFORM),
@@ -324,6 +332,15 @@ export function ResourceFilterPanel({ filters, setFilters }: FilterContext) {
         allLabel="全部"
         onChange={(staffMaintained) => setFilters({ staffMaintained })}
       />
+      <Field label="存储类型">
+        <CheckList
+          name="storage"
+          values={SUPPORTED_RESOURCE_LINK}
+          options={STORAGE_LABELS}
+          selected={split(filters.storage)}
+          onChange={setList('storage')}
+        />
+      </Field>
       {sections.map(({ section, groups }) => (
         <Field
           key={section}
@@ -454,6 +471,16 @@ export const resourceSearchPlaceholder = (filters: ListFilters) =>
 
 /** Search scope and sort live next to the search box. */
 export function ResourceToolbar({ filters, setFilters }: FilterContext) {
+  const pendingBackupActive =
+    filters.status === '0' &&
+    filters.publisher === 'user' &&
+    filters.staffMaintained === 'false' &&
+    filters.storage === 'user' &&
+    filters.hasStaffBackup === 'false' &&
+    (!filters.sort || filters.sort === 'created_desc') &&
+    !['userId', 'type', 'language', 'platform', 'health', 'from', 'to'].some(
+      (key) => filters[key]
+    )
   return (
     <>
       <Select
@@ -492,6 +519,43 @@ export function ResourceToolbar({ filters, setFilters }: FilterContext) {
           ))}
         </SelectContent>
       </Select>
+      <Button
+        type="button"
+        size="sm"
+        variant={pendingBackupActive ? 'secondary' : 'outline'}
+        aria-pressed={pendingBackupActive}
+        onClick={() =>
+          setFilters(
+            pendingBackupActive
+              ? {
+                  status: '',
+                  publisher: '',
+                  staffMaintained: '',
+                  storage: '',
+                  hasStaffBackup: '',
+                  sort: ''
+                }
+              : {
+                  status: '0',
+                  publisher: 'user',
+                  staffMaintained: 'false',
+                  storage: 'user',
+                  hasStaffBackup: 'false',
+                  sort: '',
+                  userId: '',
+                  userName: '',
+                  type: '',
+                  language: '',
+                  platform: '',
+                  health: '',
+                  from: '',
+                  to: ''
+                }
+          )
+        }
+      >
+        待备份社区资源
+      </Button>
     </>
   )
 }
@@ -524,6 +588,8 @@ export function resourceFilterChips(filters: ListFilters) {
   if (filters.hasStaffBackup === 'false') add('hasStaffBackup', '无站方备份')
   if (filters.staffMaintained === 'true') add('staffMaintained', '站方维护')
   if (filters.staffMaintained === 'false') add('staffMaintained', '发布者维护')
+  if (filters.storage)
+    add('storage', `存储：${listLabel(filters.storage, STORAGE_LABELS)}`)
   if (filters.type)
     add('type', `类型：${listLabel(filters.type, SUPPORTED_TYPE_MAP)}`)
   if (filters.language)

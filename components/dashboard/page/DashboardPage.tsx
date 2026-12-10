@@ -181,7 +181,7 @@ export function DashboardMasterDetail({
       className={cn(
         'grid min-h-0 min-w-0 flex-1 items-stretch gap-4',
         showRail
-          ? 'grid-cols-[220px_minmax(0,1.45fr)_minmax(360px,1fr)]'
+          ? 'grid-cols-[224px_minmax(0,1.45fr)_minmax(360px,1fr)]'
           : isSplit && 'grid-cols-[minmax(0,1.3fr)_minmax(320px,1fr)]'
       )}
     >

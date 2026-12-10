@@ -170,7 +170,7 @@ export function MergeWorkbenchPage() {
     )
     try {
       const response = await kunFetchPost<OfficialMirrorCacheRefresh | string>(
-        '/admin/backup/refresh-cache',
+        '/admin/resource-merges/refresh-cache',
         body
       )
       setSettled((item) => {

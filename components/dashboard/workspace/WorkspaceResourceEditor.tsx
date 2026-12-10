@@ -24,6 +24,7 @@ import {
   CardTitle
 } from '~/components/dashboard/ui/card'
 import { Input } from '~/components/dashboard/ui/input'
+import { cn } from '~/lib/dashboard/utils'
 import {
   Select,
   SelectContent,
@@ -1858,29 +1859,44 @@ export function EditableLinkFields({
         />
         <FieldHint id={fieldErrorDomId(code.path)} message={code.message} />
       </label>
-      <label className="grid gap-1 text-sm">
-        解压码
-        <Input
-          id={`workspace-link-${index}-password`}
-          aria-label="解压码"
-          aria-invalid={password.invalid}
-          aria-describedby={password.describedBy}
-          className={fieldClass}
-          disabled={disabled}
-          value={link.password}
-          onChange={(event) => {
-            onClear(password.path)
-            onPatch((current) => ({
-              ...current,
-              password: event.target.value
-            }))
-          }}
-        />
+      <div className="grid gap-1 text-sm">
+        <label htmlFor={`workspace-link-${index}-password`}>解压码</label>
+        <div className="relative">
+          <Input
+            id={`workspace-link-${index}-password`}
+            aria-label="解压码"
+            aria-invalid={password.invalid}
+            aria-describedby={password.describedBy}
+            className={cn(fieldClass, 'pr-20')}
+            disabled={disabled}
+            value={link.password}
+            onChange={(event) => {
+              onClear(password.path)
+              onPatch((current) => ({
+                ...current,
+                password: event.target.value
+              }))
+            }}
+          />
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            className="absolute top-1/2 right-1.5 -translate-y-1/2"
+            disabled={disabled}
+            onClick={() => {
+              onClear(password.path)
+              onPatch((current) => ({ ...current, password: 'otoame' }))
+            }}
+          >
+            otoame
+          </Button>
+        </div>
         <FieldHint
           id={fieldErrorDomId(password.path)}
           message={password.message}
         />
-      </label>
+      </div>
       <label className="grid gap-1 text-sm">
         大小
         <Input

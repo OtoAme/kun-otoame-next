@@ -236,7 +236,7 @@ export function useMergeBatchList({
     patchLine(seq, key, (cache) => ({ ...cache, pending: true, error: '' }))
     try {
       const response = await kunFetchPost<OfficialMirrorCacheRefresh | string>(
-        '/admin/backup/refresh-cache',
+        '/admin/resource-merges/refresh-cache',
         retry
       )
       if (typeof response === 'string') {

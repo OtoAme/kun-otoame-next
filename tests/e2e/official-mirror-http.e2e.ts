@@ -56,61 +56,6 @@ VALUES ($1,'resource',$2,$3,$4,$5,$6,$7,true,'user',1,$8,$8,$9,$10,CURRENT_TIMES
 const getCount = async (id: number, linkId: number) => (await query(`SELECT r.download AS resource,p.download AS patch,l.download AS link,l.click,l.updated AS link_updated,r.updated AS resource_updated
 FROM patch_resource r JOIN patch p ON p.id=r.patch_id JOIN patch_resource_link l ON l.resource_id=r.id WHERE r.id=$1 AND l.id=$2`, [id,linkId])).rows[0]
 
-async function queueFlows() {
-  const id = await resource('queue')
-  const external = await link(id)
-  const list = async (tab: string) => {
-    const result = await api(adminCookie, `/api/admin/backup?tab=${tab}&search=${run}&page=1&limit=100`)
-    assert.equal(result.status, 200)
-    assert(Array.isArray(result.data.items), JSON.stringify(result.data))
-    return result.data.items.map((item: { resourceId: number }) => item.resourceId)
-  }
-  assert((await list('unbacked')).includes(id))
-  let backup = await link(id, 'touchgal', when(5))
-  assert(!(await list('unbacked')).includes(id))
-  assert(!(await list('rebackup')).includes(id))
-  await query('UPDATE patch_resource_link SET content=content || $2,content_changed_at=$3 WHERE id=$1', [external,'/changed',when(3)])
-  assert((await list('rebackup')).includes(id))
-  const detail = async () => (await api(adminCookie, `/api/admin/backup/detail?resourceId=${id}`)).data
-  const stale = (await detail()).basis
-  await link(id, 'user', when(2))
-  const rejected = await api(adminCookie, '/api/admin/backup/dismiss', 'POST', { resourceId:id,basis:stale })
-  assert.equal(typeof rejected.data, 'string')
-  assert(rejected.data.includes('变化'), JSON.stringify(rejected.data))
-  assert.equal((await query('SELECT COUNT(*)::int AS n FROM patch_resource_backup_state WHERE resource_id=$1',[id])).rows[0].n,0)
-  const current = (await detail()).basis
-  assert((await api(adminCookie,'/api/admin/backup/dismiss','POST',{ resourceId:id,basis:current })).data.changed)
-  const first = (await query('SELECT rebackup_dismissed_at FROM patch_resource_backup_state WHERE resource_id=$1',[id])).rows[0].rebackup_dismissed_at
-  assert.equal((await api(adminCookie,'/api/admin/backup/dismiss','POST',{ resourceId:id,basis:current })).data.changed,false)
-  assert.equal(dateIso((await query('SELECT rebackup_dismissed_at FROM patch_resource_backup_state WHERE resource_id=$1',[id])).rows[0].rebackup_dismissed_at),dateIso(first))
-  assert(!(await list('rebackup')).includes(id))
-  await query('UPDATE patch_resource_link SET content_changed_at=CURRENT_TIMESTAMP WHERE id=$1',[external])
-  assert((await list('rebackup')).includes(id))
-  await query('DELETE FROM patch_resource_link WHERE id=$1',[backup])
-  assert((await api(adminCookie,'/api/admin/backup/ignore','POST',{ resourceId:id,reason:'synthetic' })).data.changed)
-  backup=await link(id,'touchgal',when(5))
-  await query('UPDATE patch_resource_link SET content_changed_at=CURRENT_TIMESTAMP WHERE id=$1',[external])
-  assert((await list('ignored')).includes(id))
-  assert(!(await list('rebackup')).includes(id))
-  await api(adminCookie,'/api/admin/backup/unignore','POST',{ resourceId:id })
-  assert((await list('rebackup')).includes(id))
-  await query("UPDATE patch_resource_link SET content_changed_at=CURRENT_TIMESTAMP + INTERVAL '1 second' WHERE id=$1",[backup])
-  assert(!(await list('rebackup')).includes(id))
-  await query('DELETE FROM patch_resource_link WHERE id=$1',[backup])
-  await api(adminCookie,'/api/admin/backup/ignore','POST',{ resourceId:id })
-  backup=await link(id,'touchgal',new Date(Date.now()+2000))
-  await api(adminCookie,'/api/admin/backup/unignore','POST',{ resourceId:id })
-  assert(!(await list('unbacked')).includes(id))
-  assert(!(await list('rebackup')).includes(id))
-  const s3 = await resource('s3only'); await link(s3,'s3')
-  const staff = await resource('staff',admin); await link(staff)
-  assert(!(await list('unbacked')).includes(s3))
-  assert(!(await list('unbacked')).includes(staff))
-  const noBackup = await resource('candidate'); await link(noBackup)
-  assert((await list('unbacked')).includes(noBackup))
-  pass('E06-02 real queue enter/exit, ignore precedence, stale dismiss rejection and idempotent watermark')
-}
-
 async function handoverFlows() {
   const noBackup = await resource('race-no-backup'); await link(noBackup)
   assert.equal((await handover(noBackup)).status,409)
@@ -188,8 +133,6 @@ async function handoverFlows() {
   await api(followerCookie,'/api/patch/resource/like','PUT',{resourceId:id})
   assert.equal((await query('SELECT moemoepoint FROM public."user" WHERE id=$1',[publisher])).rows[0].moemoepoint,Number(before))
   await link(id,'user',new Date())
-  const queue = await api(adminCookie,`/api/admin/backup?tab=unbacked&search=${run}&limit=100`)
-  assert(!queue.data.items.some((item:{resourceId:number})=>item.resourceId===id))
   // Concurrent creation and handover serialize on the real resource lock.
   const concurrent = await resource('case-race'); await link(concurrent); await link(concurrent,'touchgal',when(5))
   const [created, transfer] = await Promise.all([
@@ -230,7 +173,7 @@ async function downloadFlows() {
   const restored=await api(readerCookie,'/api/patch/resource/download/access/restore','POST',{patchId:patch,resourceId:id,linkIds:[l1,l2]})
   assert.equal(restored.data.links.length,2)
   assert.deepEqual(await getCount(id,l1),counters)
-  await api(adminCookie,`/api/admin/backup/detail?resourceId=${id}`)
+  await api(adminCookie,`/api/admin/resource-merges/options?userResourceId=${id}`)
   assert.deepEqual(await getCount(id,l1),counters)
   const click=await api(readerCookie,'/api/patch/resource/download','PUT',input)
   assert.equal(click.status,200)
@@ -292,6 +235,12 @@ async function mergedExpiryFlows() {
   assert(merges.every(result=>result.status===200 && result.data.userResourceId===survivor),JSON.stringify(merges.map(result=>result.data)))
   assert.equal(merges.filter(result=>result.data.alreadyMerged===false).length,1)
   assert.equal(merges.filter(result=>result.data.alreadyMerged===true).length,1)
+  const uniqueId=(await query('SELECT unique_id FROM patch WHERE id=$1',[patch])).rows[0].unique_id
+  const refresh=await api(adminCookie,'/api/admin/resource-merges/refresh-cache','POST',{uniqueIds:[uniqueId],authorIds:[publisher,admin]})
+  assert.equal(refresh.status,200)
+  assert.deepEqual(refresh.data.uniqueIds,[uniqueId])
+  assert.deepEqual(refresh.data.authorIds,[publisher,admin])
+  assert.equal(typeof refresh.data.cacheRefreshed,'boolean')
   const before=await getCount(survivor,left)
   const restored=await api(cookie,'/api/patch/resource/download/access/restore','POST',{patchId:patch,resourceId:survivor,linkIds:[left,right]})
   assert.equal(restored.data.obtainedExpiresAt,late)
@@ -410,7 +359,7 @@ VALUES($1,$2,$3,'sfw',ARRAY[]::text[],ARRAY[]::text[],ARRAY[]::text[],ARRAY[]::t
   authorCookie=auth(await session(redis,publisher,run+'publisher',2));readerCookie=auth(await session(redis,reader,run+'reader',1))
   followerCookie=auth(await session(redis,follower,run+'follower',1));adminCookie=auth(await session(redis,admin,'e2e_admin',4))
   try{
-    await queueFlows(); await handoverFlows(); await downloadFlows(); await mergedExpiryFlows(); await atomicRollbackFlows(); await storageRecoveryFlows()
+    await handoverFlows(); await downloadFlows(); await mergedExpiryFlows(); await atomicRollbackFlows(); await storageRecoveryFlows()
     await writeFile(join(artifacts,'http-results.json'),JSON.stringify({sourceSha:required('KUN_E2E_SOURCE_SHA'),run,checks,passed:true},null,2))
   }catch(error){
     await writeFile(join(artifacts,'http-results.json'),JSON.stringify({sourceSha:required('KUN_E2E_SOURCE_SHA'),run,checks,passed:false,error:String(error)},null,2));throw error

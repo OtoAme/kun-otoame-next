@@ -3,6 +3,7 @@ import { kunPasswordRegex } from '~/utils/validate'
 import {
   SUPPORTED_LANGUAGE,
   SUPPORTED_PLATFORM,
+  SUPPORTED_RESOURCE_LINK,
   SUPPORTED_TYPE
 } from '~/constants/resource'
 import { isValidMoemoepointDate } from '~/utils/moemoepointDateRange'
@@ -64,6 +65,9 @@ export const adminResourcePaginationSchema = adminPaginationSchema
       .transform((values) => values.map(Number))
       .optional(),
     publisher: z.enum(['official', 'user']).optional(),
+    storage: csvEnum(
+      SUPPORTED_RESOURCE_LINK as [string, ...string[]]
+    ).optional(),
     type: csvEnum(SUPPORTED_TYPE as [string, ...string[]]).optional(),
     language: csvEnum(SUPPORTED_LANGUAGE as [string, ...string[]]).optional(),
     platform: csvEnum(SUPPORTED_PLATFORM as [string, ...string[]]).optional(),

@@ -34,19 +34,18 @@ const navIds = (role: number) =>
   )
 
 describe('official mirror pages', () => {
-  it('shows backup and merge only from role 3', () => {
-    expect(navIds(3)).toEqual(
-      expect.arrayContaining(['backup', 'resource-merges'])
-    )
-    expect(navIds(2)).not.toContain('backup')
+  it('shows resource merges only from role 3 and omits the retired queue', () => {
+    expect(navIds(3)).toContain('resource-merges')
     expect(navIds(2)).not.toContain('resource-merges')
+    for (const role of [1, 2, 3, 4]) {
+      expect(navIds(role)).not.toContain('backup')
+    }
     const content = getVisibleDashboardNav(3).find(
       (group) => group.label === '内容'
     )
     const ids = content?.items.map((item) => item.id) ?? []
-    expect(ids.indexOf('backup')).toBeGreaterThan(ids.indexOf('company-merges'))
     expect(ids.indexOf('resource-merges')).toBeGreaterThan(
-      ids.indexOf('backup')
+      ids.indexOf('company-merges')
     )
   })
 

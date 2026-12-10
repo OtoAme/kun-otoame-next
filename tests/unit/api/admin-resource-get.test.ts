@@ -7,10 +7,16 @@ const prismaMocks = vi.hoisted(() => ({
     count: vi.fn()
   }
 }))
+const mutationMocks = vi.hoisted(() => ({
+  listHandedOverResourceIds: vi.fn(),
+  readLinkChangeFacts: vi.fn(),
+  readPublisherLeftMap: vi.fn()
+}))
 
 vi.mock('~/prisma/index', () => ({
   prisma: prismaMocks
 }))
+vi.mock('~/app/api/patch/resource/mutation', () => mutationMocks)
 
 import {
   buildAdminResourceWhere,
@@ -36,6 +42,7 @@ describe('admin resource list service', () => {
     vi.clearAllMocks()
     prismaMocks.patch_resource.findMany.mockResolvedValue([])
     prismaMocks.patch_resource.count.mockResolvedValue(0)
+    mutationMocks.listHandedOverResourceIds.mockResolvedValue([])
   })
 
   it('searches resource links by content or BLAKE3 hash when no field is given', async () => {
@@ -152,6 +159,59 @@ describe('admin resource list service', () => {
     ])
   })
 
+  it.each(['touchgal', 's3', 'user'])(
+    'filters a single %s storage type',
+    (storage) => {
+      expect(parse({ storage })).toMatchObject({ storage: [storage] })
+      expect(where({ storage })).toContainEqual({
+        links: { some: { storage: { in: [storage] } } }
+      })
+    }
+  )
+
+  it('matches any selected storage type and deduplicates the values', () => {
+    expect(parse({ storage: 'user, s3,user' })).toMatchObject({
+      storage: ['user', 's3']
+    })
+    expect(where({ storage: 'user,s3' })).toContainEqual({
+      links: { some: { storage: { in: ['user', 's3'] } } }
+    })
+  })
+
+  it('combines pending community backup filters and excludes handed-over resources', async () => {
+    mutationMocks.listHandedOverResourceIds.mockResolvedValue([8, 12])
+    await getPatchResource(
+      parse({
+        status: '0',
+        publisher: 'user',
+        staffMaintained: 'false',
+        storage: 'user',
+        hasStaffBackup: 'false',
+        rating: 'all'
+      }),
+      { content_limit: 'sfw' }
+    )
+    const call = prismaMocks.patch_resource.findMany.mock.calls[0][0]
+    expect(call.where).toEqual({
+      AND: [
+        {
+          AND: [
+            { status: { in: [0] } },
+            { user: { role: { lt: 3 } } },
+            { links: { some: { storage: { in: ['user'] } } } },
+            { links: { none: { storage: 'touchgal' } } },
+            { patch: {} }
+          ]
+        },
+        { id: { notIn: [8, 12] } }
+      ]
+    })
+    expect(call.orderBy).toEqual([{ created: 'desc' }, { id: 'desc' }])
+    expect(prismaMocks.patch_resource.count).toHaveBeenCalledWith({
+      where: call.where
+    })
+  })
+
   it.each([
     ['download_desc', [{ download: 'desc' }, { id: 'desc' }]],
     ['created_asc', [{ created: 'asc' }, { id: 'asc' }]]
@@ -166,6 +226,9 @@ describe('admin resource list service', () => {
     { status: '3' },
     { status: '' },
     { type: 'pc,unknown' },
+    { storage: 'unknown' },
+    { storage: 'user,unknown' },
+    { storage: '' },
     { section: 'other' },
     { health: 'gone' },
     { publisher: 'admin' },

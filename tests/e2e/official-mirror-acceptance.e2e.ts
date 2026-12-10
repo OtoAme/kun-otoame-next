@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import Redis from 'ioredis'
 import pg from 'pg'
 import { chromium, type Browser, type Page, type BrowserContext } from 'playwright-core'
-import { seed, session, openAs, shot, assertLongLinkFits, revealList, assertDialogFocus, openResourceMenu } from './official-mirror-ui.browser'
+import { seed, session, openAs, shot, assertDialogFocus, openResourceMenu } from './official-mirror-ui.browser'
 
 const ORIGIN = 'http://127.0.0.1:3100'
 const required = (key: string) => {
@@ -99,25 +99,10 @@ async function layout(browser: Browser, token: string, ids: Ids) {
     let writes = 0
     page.on('request', request => {
       const path = new URL(request.url()).pathname
-      if (request.method() !== 'GET' && (/\/api\/admin\/(backup|resource-merges)/.test(path) || path.includes('/download/'))) writes++
+      if (request.method() !== 'GET' && (/\/api\/admin\/resource-merges/.test(path) || path.includes('/download/'))) writes++
     })
     try {
-      await page.goto(`${ORIGIN}/dashboard/backup?id=${ids.unbacked.resourceId}&search=${encodeURIComponent('游戏')}`, { waitUntil: 'domcontentloaded' })
-      await page.getByText('未备份长链').first().waitFor()
-      await assertLongLinkFits(page, `${width} backup`)
-      await page.getByRole('button', { name: '忽略', exact: true }).click()
       const dialog = page.getByRole('alertdialog')
-      await dialog.waitFor()
-      await assertDialogFocus(page, `${width} backup`, '忽略')
-      await page.keyboard.press('Escape')
-      await dialog.waitFor({ state: 'hidden' })
-      assert.equal(writes, 0)
-      await revealList(page)
-      await page.getByRole('tab', { name: /待重新备份/ }).click()
-      await page.getByText('重新备份游戏').first().waitFor()
-      await page.getByRole('tab', { name: /已忽略/ }).click()
-      await page.getByText('已忽略游戏').first().waitFor()
-      await shot(page, `acceptance-${width}-backup-tabs.png`)
       await openMerge(page, ids.highA, '', '高置信')
       const userFrame = page.frameLocator(`iframe[title="用户资源 #${ids.highA.userResourceId} 预览"]`)
       await userFrame.getByText(ids.highA.userName, { exact: true }).first().waitFor()
@@ -145,7 +130,7 @@ async function layout(browser: Browser, token: string, ids: Ids) {
       await mergedFrame.locator('html').evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => undefined))))
       await noOverflow(page, `${width} dark`)
       await shot(page, `acceptance-${width}-merge-dark.png`)
-      pass(`layout ${width}px light/dark preview, backup tabs, focus, cancel zero writes`)
+      pass(`layout ${width}px light/dark merge preview, focus, cancel zero writes`)
       if (width === 390) {
         await page.setViewportSize({ width: 390, height: 420 })
         await page.getByRole('searchbox', { name: '搜索游戏或资源', exact: true }).focus()
@@ -170,49 +155,6 @@ async function layout(browser: Browser, token: string, ids: Ids) {
       await context.close()
     }
   }
-}
-
-async function backup(browser: Browser, token: string, ids: Ids) {
-  const { page, context } = await openAs(browser, token, { width: 1440, height: 900 })
-  activePage = page
-  await guardBrowser(context)
-  let ignores = 0
-  page.on('request', request => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/admin/backup/ignore') ignores++
-  })
-  try {
-    // On this run's exclusive Redis only: reads/auth still work; invalidation SCAN fails.
-    await redis.call('ACL', 'SETUSER', 'default', '-scan')
-    await page.goto(`${ORIGIN}/dashboard/backup?id=${ids.unbacked.resourceId}&search=${encodeURIComponent('游戏')}`, { waitUntil: 'domcontentloaded' })
-    await page.getByRole('button', { name: '忽略', exact: true }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: '忽略', exact: true }).click()
-    await page.getByText('已保存，页面缓存没有刷新').waitFor()
-    const ignored = await pool.query('SELECT ignored_at FROM patch_resource_backup_state WHERE resource_id=$1', [ids.unbacked.resourceId])
-    assert(ignored.rows[0].ignored_at)
-    await redis.call('ACL', 'SETUSER', 'default', '+scan')
-    const retried = responseAt(page, '/api/admin/backup/refresh-cache')
-    await page.getByRole('button', { name: '仅刷新缓存', exact: true }).click()
-    assert.equal((await retried).status(), 200)
-    await page.getByText('已保存，页面缓存已刷新。').waitFor()
-    assert.equal(ignores, 1)
-    assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM patch_resource_backup_state WHERE resource_id=$1', [ids.unbacked.resourceId])).rows[0].n, 1)
-    await shot(page, 'acceptance-cache-retry.png')
-    pass('real Redis failure after committed ignore; refresh-only retry keeps one write', 'REAL Redis ACL temporarily denied SCAN; actual ignore/refresh HTTP and PostgreSQL')
-    await page.goto(`${ORIGIN}/dashboard/backup?tab=ignored&id=${ids.unbacked.resourceId}&search=${encodeURIComponent('游戏')}`, { waitUntil: 'domcontentloaded' })
-    await page.getByRole('button', { name: '撤销忽略', exact: true }).click()
-    const unignored = responseAt(page, '/api/admin/backup/unignore')
-    await page.getByRole('alertdialog').getByRole('button', { name: '撤销忽略', exact: true }).click()
-    assert.equal((await unignored).status(), 200)
-    const state = await pool.query('SELECT ignored_at FROM patch_resource_backup_state WHERE resource_id=$1', [ids.unbacked.resourceId])
-    assert.equal(state.rows[0]?.ignored_at ?? null, null)
-    pass('unignore returns card according to current facts')
-  } finally {
-      await redis.call('ACL', 'SETUSER', 'default', '+scan')
-      await writeFile(join(artifacts, 'last-page-body.txt'), await page.locator('body').innerText().catch(() => 'unavailable'))
-      await shot(page, 'last-page.png').catch(() => undefined)
-      console.log('LAST_PAGE ' + page.url())
-      await context.close()
-    }
 }
 
 async function publicDownload(browser: Browser, token: string, ids: Ids) {
@@ -400,9 +342,32 @@ async function mergeFlows(browser: Browser, token: string, ids: Ids) {
     await page.locator(`#resource-${ids.highA.staffResourceId}`).waitFor()
     assert.equal(await groupOf(page, ids.highA.userResourceId), 'community')
     assert.equal(await groupOf(page, ids.highA.staffResourceId), 'official')
-    await confirmPair(page, ids.highA, false)
+    let merges = 0
+    page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/admin/resource-merges/merge') merges++
+    })
+    // This run owns the Redis instance: deny invalidation while keeping auth and reads available.
+    await redis.call('ACL', 'SETUSER', 'default', '-scan')
+    try {
+      const merged = responseAt(page, '/api/admin/resource-merges/merge')
+      await confirmPair(page, ids.highA, false)
+      assert.equal((await (await merged).json()).cacheRefreshed, false)
+      await page.getByText('页面缓存没有刷新。', { exact: true }).waitFor()
+    } finally {
+      await redis.call('ACL', 'SETUSER', 'default', '+scan')
+    }
     assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM patch_resource WHERE id=$1', [ids.highA.staffResourceId])).rows[0].n, 0)
-    pass('single merge commits once')
+    const refresh = responseAt(page, '/api/admin/resource-merges/refresh-cache')
+    await page.getByRole('button', { name: '仅刷新缓存', exact: true }).click()
+    const refreshed = await refresh
+    assert.equal(refreshed.status(), 200)
+    assert.deepEqual(refreshed.request().postDataJSON(), { uniqueIds: [ids.highA.patch], authorIds: [ids.authorId, ids.adminId] })
+    assert.equal((await refreshed.json()).cacheRefreshed, true)
+    await page.getByText('页面缓存已刷新。', { exact: true }).waitFor()
+    assert.equal(merges, 1)
+    assert.equal((await pool.query("SELECT COUNT(*)::int AS n FROM patch_resource_merge_record WHERE user_resource_id=$1 AND staff_resource_id=$2 AND status='merged'", [ids.highA.userResourceId, ids.highA.staffResourceId])).rows[0].n, 1)
+    await shot(page, 'acceptance-merge-cache-retry.png')
+    pass('single merge commits once; refresh-only retry after real Redis invalidation failure does not repeat the merge', 'REAL Redis ACL denied SCAN; actual merge/refresh HTTP and PostgreSQL')
     await page.goto(`${ORIGIN}/${ids.highA.patch}?tab=resources&resourceId=${ids.highA.staffResourceId}`, { waitUntil: 'domcontentloaded' })
     await page.locator(`#resource-${ids.highA.userResourceId}`).waitFor()
     await page.waitForURL(url => url.searchParams.get('resourceId') === String(ids.highA.userResourceId))
@@ -558,7 +523,6 @@ async function main() {
     pass('all five-width restricted previews and canceled confirmations preserve the PostgreSQL business snapshot')
     await previewAuthorization(admin, author, ids)
     await lateResponses(browser, admin, ids)
-    await backup(browser, admin, ids)
     await publicDownload(browser, author, ids)
     await mergeFlows(browser, admin, ids)
     await mobileMerge(browser, admin, ids)

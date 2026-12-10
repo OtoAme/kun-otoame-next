@@ -100,23 +100,16 @@ vi.mock('~/app/api/utils/message', () => ({
 
 import { createHelpPost } from '~/app/api/help/service'
 import {
-  backupBasis,
   buildCandidates,
   mergeBasis,
   mergeNotes,
   movedLinkSorts,
   planGrants,
-  queueTab,
-  queueWaitSince,
   type MergeRecordFact,
   type MirrorCard,
   type MirrorLink,
   type OpenCaseFact
 } from '~/lib/officialMirror/decide'
-import {
-  dismissRebackup,
-  ignoreBackup
-} from '~/lib/officialMirror/backupService'
 import {
   dismissMergeCard,
   dismissResourceMerge,
@@ -207,105 +200,7 @@ const confirmed = {
   contentConfirmed: true as const
 }
 
-describe('official mirror queue and merge decisions', () => {
-  it('keeps ignored ahead of a later external change and does not use ignore time as the wait', () => {
-    const changed = at('2026-04-01T00:00:00.000Z')
-    const ignored = card({
-      links: [
-        link({
-          id: 1,
-          storage: 'touchgal',
-          attachedAt: at('2026-01-01T00:00:00.000Z')
-        }),
-        link({
-          id: 2,
-          storage: 'user',
-          attachedAt: at('2026-01-15T00:00:00.000Z'),
-          contentChangedAt: changed
-        })
-      ]
-    })
-    const withIgnore = {
-      ...ignored,
-      ignoredAt: at('2026-02-01T00:00:00.000Z'),
-      rebackupDismissedAt: null
-    }
-    const pending = { ...withIgnore, ignoredAt: null }
-    expect(queueTab(withIgnore)).toBe('ignored')
-    expect(queueWaitSince(withIgnore, 'ignored')).toBeNull()
-    expect(queueTab(pending)).toBe('rebackup')
-    expect(queueWaitSince(pending, 'rebackup')?.toISOString()).toBe(
-      changed.toISOString()
-    )
-  })
-
-  it('classifies unbacked, backed, handover, staff and non-user storage outside the three tabs', () => {
-    const external = link({
-      storage: 'user',
-      attachedAt: at('2026-01-03T00:00:00.000Z')
-    })
-    const backup = link({
-      id: 2,
-      storage: 'touchgal',
-      attachedAt: at('2026-01-04T00:00:00.000Z')
-    })
-    const plain = { ignoredAt: null, rebackupDismissedAt: null }
-    expect(queueTab({ ...card({ links: [external] }), ...plain })).toBe(
-      'unbacked'
-    )
-    expect(
-      queueWaitSince(
-        { ...card({ links: [external] }), ...plain },
-        'unbacked'
-      )?.toISOString()
-    ).toBe('2026-01-03T00:00:00.000Z')
-    expect(
-      queueTab({ ...card({ links: [external, backup] }), ...plain })
-    ).toBeNull()
-    expect(
-      queueTab({ ...card({ links: [link({ storage: 's3' })] }), ...plain })
-    ).toBeNull()
-    expect(
-      queueTab({
-        ...card({ publisherLeftAt: at('2026-01-05T00:00:00.000Z') }),
-        ...plain
-      })
-    ).toBeNull()
-    expect(
-      queueTab({ ...card({ role: 3, links: [external] }), ...plain })
-    ).toBeNull()
-    expect(
-      queueTab({ ...card({ status: 1, links: [external] }), ...plain })
-    ).toBeNull()
-  })
-
-  it('does not treat a reviewed external change as a new rebackup, and does not move the watermark idea backward', () => {
-    const backupAt = at('2026-01-01T00:00:00.000Z')
-    const reviewed = at('2026-02-01T00:00:00.000Z')
-    const links = [
-      link({ id: 1, storage: 'touchgal', attachedAt: backupAt }),
-      link({
-        id: 2,
-        storage: 'user',
-        attachedAt: backupAt,
-        contentChangedAt: reviewed
-      })
-    ]
-    const covered = {
-      ...card({ links }),
-      ignoredAt: null,
-      rebackupDismissedAt: reviewed
-    }
-    expect(queueTab(covered)).toBeNull()
-    expect(
-      queueTab({
-        ...covered,
-        rebackupDismissedAt: at('2026-01-15T00:00:00.000Z')
-      })
-    ).toBe('rebackup')
-    expect(queueWaitSince(covered, 'rebackup')).toBeNull()
-  })
-
+describe('official mirror merge decisions', () => {
   it('allows a 10007-character note and blocks 10008 without truncating', () => {
     const exact = '站方备份说明：' + '字'.repeat(10000)
     expect(exact).toHaveLength(10007)
@@ -322,7 +217,7 @@ describe('official mirror queue and merge decisions', () => {
     expect(mergeNotes('正文', '补充').note).toBe('正文\n\n站方备份说明：补充')
   })
 
-  it('puts link secrets and open cases in the merge digest only', () => {
+  it('includes link secrets and open cases in the merge digest', () => {
     const user = card({
       id: 1,
       links: [link({ password: 'secret', code: 'code', fileHash: 'hash' })]
@@ -360,15 +255,6 @@ describe('official mirror queue and merge decisions', () => {
     })
     expect(first).toBe(reordered)
     expect(changedPassword).not.toBe(first)
-    expect(backupBasis(staff)).toBe(
-      backupBasis({
-        ...staff,
-        links: [
-          { ...staff.links[0], password: 'other', code: 'x', fileHash: 'y' }
-        ]
-      })
-    )
-    expect(backupBasis(user)).not.toContain('secret')
     expect(mergeBasis({ user, staff, openCases: [] })).toBe(
       mergeBasis({ user: { ...user, download: 99 }, staff, openCases: [] })
     )
@@ -469,153 +355,9 @@ describe('official mirror contract validation', () => {
   })
 })
 
-describe('official mirror backup and merge services', () => {
-  const cardRow = {
-    id: 5,
-    name: '外部卡',
-    section: 'galgame',
-    patch_id: 10,
-    download: 2,
-    user_id: 3,
-    status: 0,
-    note: '',
-    type: ['游戏'],
-    language: ['日语'],
-    platform: ['Windows'],
-    publisher_left_at: null,
-    created: at('2026-01-01T00:00:00.000Z'),
-    updated: at('2026-01-02T00:00:00.000Z'),
-    publisher_name: '用户',
-    role: 1,
-    patch_name: '游戏',
-    patch_unique_id: 'abcd1234',
-    patch_status: 0
-  }
-
+describe('official mirror merge services', () => {
   beforeEach(() => {
     harness.reset()
-  })
-
-  it('writes ignore time as timestamp(3) without time zone', async () => {
-    harness.setResponder((sql) => {
-      if (sql.includes('SELECT id FROM patch_resource WHERE'))
-        return [{ id: 5 }]
-      if (sql.includes('publisher_name')) return [cardRow]
-      if (sql.includes('FROM patch_resource_link')) {
-        return [
-          {
-            id: 8,
-            resource_id: 5,
-            storage: 'user',
-            content: 'https://example.test/a',
-            size: '3',
-            version: 1,
-            sort_order: 0,
-            attached_at: at('2026-02-01T00:00:00.000Z'),
-            content_changed_at: null
-          }
-        ]
-      }
-      return []
-    })
-    const result = await ignoreBackup({ resourceId: 5, reason: '暂不备份' }, 7)
-    const insert = harness.queries.find((query) =>
-      query.sql.includes('INSERT INTO patch_resource_backup_state')
-    )
-    expect(typeof result).not.toBe('string')
-    expect(insert?.sql).toContain('::timestamp(3) without time zone')
-    expect(insert?.sql.toLowerCase()).not.toContain('timestamptz')
-    expect(
-      insert?.values.some(
-        (value) => typeof value === 'string' && value.includes('-')
-      )
-    ).toBe(true)
-    expect(harness.logs).toHaveLength(1)
-  })
-
-  it('does not write another dismiss log when the same reviewed change is already covered', async () => {
-    const touchgalAt = at('2026-03-01T00:00:00.000Z')
-    const userAt = at('2026-03-04T00:00:00.000Z')
-    let covered = false
-    const links = [
-      link({
-        id: 1,
-        resourceId: 5,
-        storage: 'touchgal',
-        content: 'tg',
-        attachedAt: touchgalAt
-      }),
-      link({
-        id: 2,
-        resourceId: 5,
-        storage: 'user',
-        content: 'ext',
-        version: 2,
-        sortOrder: 1,
-        attachedAt: touchgalAt,
-        contentChangedAt: userAt
-      })
-    ]
-    const digest = backupBasis({
-      id: 5,
-      status: 0,
-      role: 1,
-      publisherLeftAt: null,
-      links
-    })
-    harness.setResponder((sql) => {
-      if (sql.includes('SELECT id FROM patch_resource WHERE'))
-        return [{ id: 5 }]
-      if (sql.includes('publisher_name')) return [cardRow]
-      if (sql.includes('FROM patch_resource_link')) {
-        return [
-          {
-            id: 1,
-            resource_id: 5,
-            storage: 'touchgal',
-            content: 'tg',
-            size: '1',
-            version: 1,
-            sort_order: 0,
-            attached_at: touchgalAt,
-            content_changed_at: null
-          },
-          {
-            id: 2,
-            resource_id: 5,
-            storage: 'user',
-            content: 'ext',
-            size: '1',
-            version: 2,
-            sort_order: 1,
-            attached_at: touchgalAt,
-            content_changed_at: userAt
-          }
-        ]
-      }
-      if (sql.includes('FROM patch_resource_backup_state')) {
-        return covered
-          ? [{ resource_id: 5, rebackup_dismissed_at: userAt }]
-          : []
-      }
-      if (sql.includes('INSERT INTO patch_resource_backup_state')) {
-        covered = true
-        return 1
-      }
-      return []
-    })
-    const first = await dismissRebackup({ resourceId: 5, basis: digest }, 7)
-    const second = await dismissRebackup({ resourceId: 5, basis: digest }, 7)
-    expect(first).toMatchObject({ changed: true })
-    expect(second).toMatchObject({ changed: false })
-    expect(harness.logs).toHaveLength(1)
-    expect(
-      harness.queries.filter((query) =>
-        query.sql.includes('INSERT INTO patch_resource_backup_state')
-      )
-    ).toHaveLength(1)
-    const stale = await dismissRebackup({ resourceId: 5, basis }, 7)
-    expect(stale).toBe('预览已变化，请重新核对')
   })
 
   it('replays an exact merged pair before treating the missing staff card as gone', async () => {

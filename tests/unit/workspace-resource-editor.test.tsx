@@ -472,6 +472,73 @@ describe('workspace resource editor', () => {
     for (let i = 0; i < 4; i += 1) await act(async () => {})
   }
 
+  it.each(['', 'existing-password'])(
+    'fills otoame over %j and marks the draft unsaved',
+    async (initial) => {
+      const snapshot = detail()
+      current = detail({
+        links: snapshot.links.map((link) =>
+          link.protected ? link : { ...link, password: initial }
+        )
+      })
+      const container = await mount()
+      const password = container.querySelector(
+        'input[aria-label="解压码"]'
+      ) as HTMLInputElement
+      const fill = button(container, 'otoame')!
+      expect(fill).toBeTruthy()
+      expect(fill.closest('label')).toBeNull()
+      expect(
+        container.querySelector(`label[for="${password.id}"]`)?.textContent
+      ).toBe('解压码')
+      await act(async () => fill.click())
+      expect(password.value).toBe('otoame')
+      expect(mocks.kunFetchPut).not.toHaveBeenCalled()
+      await act(async () => button(container, '载入最新版本')!.click())
+      expect(
+        dom!.window.document.querySelector('[role="alertdialog"]')?.textContent
+      ).toContain('尚未保存的修改')
+    }
+  )
+
+  it('clears the password validation error when filling otoame', async () => {
+    const container = await mount()
+    const password = container.querySelector(
+      'input[aria-label="解压码"]'
+    ) as HTMLInputElement
+    await act(async () => setValue(password, 'x'.repeat(1008)))
+    await act(async () => button(container, '保存')!.click())
+    expect(password.getAttribute('aria-invalid')).toBe('true')
+    expect(password.getAttribute('aria-describedby')).toBeTruthy()
+    expect(container.textContent).toContain('解压码：最多 1007 个字符')
+    await act(async () => button(container, 'otoame')!.click())
+    expect(password.value).toBe('otoame')
+    expect(password.getAttribute('aria-invalid')).toBeNull()
+    expect(password.getAttribute('aria-describedby')).toBeNull()
+    expect(container.textContent).not.toContain('解压码：最多 1007 个字符')
+    expect(mocks.kunFetchPut).not.toHaveBeenCalled()
+  })
+
+  it('disables otoame for a read-only resource', async () => {
+    current = detail({
+      capabilities: {
+        canEdit: false,
+        canDelete: false,
+        canUpload: false,
+        canHandover: false
+      }
+    })
+    const container = await mount()
+    const fill = button(container, 'otoame')!
+    expect(fill.disabled).toBe(true)
+    await act(async () => fill.click())
+    expect(
+      (container.querySelector('input[aria-label="解压码"]') as HTMLInputElement)
+        .value
+    ).toBe('pw')
+    expect(mocks.kunFetchPut).not.toHaveBeenCalled()
+  })
+
   it('sends a protected slot as exactly id then version', () => {
     const session = sessionFromDetail(detail())
     const payload = buildWorkspaceResourceUpdate(session)

@@ -1,8 +1,5 @@
 import { z } from 'zod'
 import {
-  BACKUP_SORTS,
-  BACKUP_TABS,
-  IGNORE_REASON_MAX,
   MERGE_BATCH_MAX,
   MERGE_DISMISS_CARD_MAX,
   MERGE_PAIR_FILTERS,
@@ -28,33 +25,6 @@ const limit = z.coerce
 const search = z.string().trim().max(300).optional().default('')
 const section = z.enum(OFFICIAL_MIRROR_SECTIONS).optional()
 const basis = z.string().regex(/^[a-f0-9]{64}$/, '核对基点无效')
-
-export const backupListSchema = z.object({
-  tab: z.enum(BACKUP_TABS),
-  section,
-  search,
-  page,
-  limit,
-  sort: z.enum(BACKUP_SORTS).default('download_desc')
-})
-
-export const backupDetailSchema = z.object({
-  resourceId
-})
-
-export const backupIgnoreSchema = z.object({
-  resourceId,
-  reason: z.string().trim().max(IGNORE_REASON_MAX).optional()
-})
-
-export const backupResourceSchema = z.object({
-  resourceId
-})
-
-export const backupDismissSchema = z.object({
-  resourceId,
-  basis
-})
 
 export const mergeListSchema = z.object({
   tab: z.enum(MERGE_TABS),
