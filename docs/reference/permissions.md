@@ -85,7 +85,7 @@ VNDB 作品编号、Bangumi 编号和 Steam 商店编号可由不同版本、FD 
 
 发布者把含备份的卡片交由站方维护后，失去该卡片及其链接的管理权，但原发布记录、点赞归属和已得发布奖励保留；交接不能重新认领。
 
-站方备份队列只接收已公开、作者角色不高于 2、尚未交接且至少有一条用户自填外部链接的卡片。「未备份」没有站方备份且未忽略；「待重新备份」有晚于备份时间及已确认水位的链接新增或改地址；「已忽略」优先于前两类，撤销后再按当前事实归位。队列默认按获取次数从高到低排序，也可从低到高，或按资源卡片的发布时间从新到旧、从旧到新排序；所选次数或时间相同时按资源编号从小到大排列。排序适用于未备份、待重新备份和已忽略三个列表，切换排序回到第一页，所选排序保存在网址中。存在合并候选不等于已备份，不能因此从未备份排除。链接变动依据加入时间与地址变更时间，历史统一盖章时间的估算可能误报或漏报；结构回填和参数见[官方镜像迁移](../guides/operations.md#站方备份与资源合并结构)。
+管理员在控制台下载资源列表中使用「待备份社区资源」快捷筛选，查找正常、用户发布、尚未交接、含自定义外链且无站方备份的资源；多条外链中有一条符合即可，链接健康不参与这组条件。筛选保留当前搜索范围、关键词、分区和内容分级，按发布时间从新到旧排列。管理员通过资源编辑弹窗添加或维护 OtoAme 资源盘链接，保存成功后列表与详情按当前条件刷新；已有站方备份的资源不再符合这组快捷筛选。存在资源合并候选不影响是否含有站方备份的判断。
 
 ### 候选、推荐与人工确认
 
@@ -300,8 +300,8 @@ VNDB 作品编号、Bangumi 编号和 Steam 商店编号可由不同版本、FD 
 
 - [登录与账号校验](../../app/api/auth/login/)、[请求来源检查](../../middleware/_csrf.ts)与[后台页面身份检查](../../lib/dashboard/auth.ts)；后台接口的角色检查在各接口内
 - [投稿草稿与提交](../../app/api/patch-submission/service.ts)、[名额与押金创建](../../app/api/patch-submission/quota.ts)、[审核竞争与结算](../../app/api/patch-submission/review.ts)及[发布与预览](../../app/api/patch-submission/publishPreview.ts)
-- [资源发布、修改与删除](../../app/api/patch/resource/)、[后台资源修改与删除](../../app/api/admin/resource/)、[待审资源处理](../../app/api/admin/resource-apply/)、[资源输入校验](../../validations/patch.ts)与[资源文件上传](../../app/api/upload/resource/route.ts)
-- [站方备份与合并判定](../../lib/officialMirror/decide.ts)、[合并服务](../../lib/officialMirror/mergeService.ts)、[资源合并工作台](../../components/dashboard/official-mirror/merge/)与[受限预览](../../lib/officialMirror/previewCard.ts)
+- [资源发布、修改与删除](../../app/api/patch/resource/)、[后台资源修改与删除](../../app/api/admin/resource/)、[后台资源筛选](../../components/dashboard/resource/resourceFilters.tsx)、[待审资源处理](../../app/api/admin/resource-apply/)、[资源输入校验](../../validations/patch.ts)与[资源文件上传](../../app/api/upload/resource/route.ts)
+- [存量合并判定](../../lib/officialMirror/decide.ts)、[合并服务](../../lib/officialMirror/mergeService.ts)、[资源合并工作台](../../components/dashboard/official-mirror/merge/)与[受限预览](../../lib/officialMirror/previewCard.ts)
 - [问题归属、对话、结案与通知](../../app/api/case/service.ts)、[问题时限](../../server/tasks/caseTimeoutTask.ts)与[站方收件箱](../../app/api/admin/inbox/)
 - [链接报告与健康结论](../../app/api/patch/resource/link/service.ts)、[反馈权重与转换条件](../../app/api/patch/resource/link/policy.ts)、[检测校验](../../app/api/patch/resource/link-check/checker.ts)及[检测调用](../../app/api/patch/resource/link-check/service.ts)
 - [链接维护与反馈限制](../../app/api/patch/resource/maintenance/service.ts)及[健康到期任务](../../server/tasks/linkHealthTask.ts)

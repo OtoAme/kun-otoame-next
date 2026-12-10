@@ -105,7 +105,7 @@ Prisma 是数据库访问层，数据库连接池随服务进程保留。开发�
 
 资源编辑只有在 Redis 清理、页面重新生成请求和全部相关 Cloudflare 清理请求均确认成功时，才返回缓存刷新成功。页面重新生成请求异常、Cloudflare 拒绝、超时、响应无法解析或缺少清理配置时，返回未确认成功的结果，已提交的资源修改保持有效。这份结果反映刷新请求的完成情况，目标环境的实际展示仍需单独核对。
 
-站方备份操作、用户交接和资源合并已提交而缓存刷新失败时，结果仍保留，不把缓存失败改报为业务失败，也不自动重跑原业务。管理员可在操作结果处选择「仅刷新缓存」，只重放对应条目和作者的刷新。资源合并的单对结果条与批量逐对结果分别绑定原配对，旧结果不覆盖另一配对；关闭结果界面后不再提供这项点击重试。刷新接口返回成功仍不等于各目标环境的边缘内容已经实测更新。
+用户交接和资源合并已提交而缓存刷新失败时，结果仍保留，不把缓存失败改报为业务失败，也不自动重跑原业务。管理员可在操作结果处选择「仅刷新缓存」，只重放对应条目和作者的刷新。资源合并的单对结果条与批量逐对结果分别绑定原配对，旧结果不覆盖另一配对；关闭结果界面后不再提供这项点击重试。刷新接口返回成功仍不等于各目标环境的边缘内容已经实测更新。
 
 小喇叭共享的是原始公开数据，返回前按访问者的游戏可见偏好过滤。缓存寿命不跨过已知的官方消息展示边界；公开变更先推进独立版本，再尝试清理缓存。已经开始的读取可以返回旧快照，低于自动隐藏阈值的新增举报不改变公开数据。缓存版本读取失败时，仅在本进程合并相同查询，不保证跨实例合并；数据库读取失败与成功空结果分别返回，不能用空列表掩盖故障。
 
@@ -166,4 +166,4 @@ Prisma 是数据库访问层，数据库连接池随服务进程保留。开发�
 - [下载授权与额度](../../app/api/patch/resource/download/access/)、[只读恢复](../../app/api/patch/resource/download/access/restore/service.ts)与[公开资源概况](../../app/api/patch/resource/get.ts)
 - [截图处理与缩略图](../../app/api/edit/galleryUpload.ts)、[网页截图导入](../../app/api/edit/galleryRemoteImport.ts)、[投稿素材清理](../../app/api/patch-submission/assetCleanup.ts)与[持久清理待办](../../app/api/patch-submission/orphanCleanup.ts)
 - [私聊图片处理](../../app/api/message/conversation/[id]/image/service.ts)、[私聊消息与删除](../../app/api/message/conversation/[id]/service.ts)及[事项图片](../../app/api/case/imageUpload.ts)
-- [链接维护一致性](../../app/api/patch/resource/maintenance/service.ts)、[站方备份与合并缓存刷新](../../lib/officialMirror/cache.ts)、[账户账务](../../app/api/moemoepoint/service.ts)与[标签和会社计数迁移](../../migration/production-tag-company-count-sync-2026-08-30.sql)
+- [链接维护一致性](../../app/api/patch/resource/maintenance/service.ts)、[交接与资源合并缓存刷新](../../lib/officialMirror/cache.ts)、[账户账务](../../app/api/moemoepoint/service.ts)与[标签和会社计数迁移](../../migration/production-tag-company-count-sync-2026-08-30.sql)
