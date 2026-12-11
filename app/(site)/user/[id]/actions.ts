@@ -14,10 +14,13 @@ export const kunGetActions = async (id: number) => {
     return input
   }
   const payload = await verifyHeaderCookie()
+  if (!payload?.uid) {
+    return '用户登陆失效'
+  }
 
   const user = await getUserProfile(
     input,
-    payload?.uid ?? 0,
+    payload.uid,
     await getPatchVisibilityWhere()
   )
   return user

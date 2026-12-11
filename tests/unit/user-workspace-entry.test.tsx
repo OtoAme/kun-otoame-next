@@ -63,7 +63,6 @@ const createUser = (role: number): UserInfo => ({
   id: 7,
   requestUserUid: 7,
   name: 'Saya',
-  email: 'saya@example.com',
   avatar: '/avatar.webp',
   bio: '',
   role,

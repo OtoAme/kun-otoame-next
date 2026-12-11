@@ -9,7 +9,6 @@ export interface UserInfo {
   id: number
   requestUserUid: number
   name: string
-  email: string
   avatar: string
   bio: string
   role: number

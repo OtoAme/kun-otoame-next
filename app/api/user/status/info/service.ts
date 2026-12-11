@@ -15,7 +15,15 @@ export const getUserProfile = async (
 ) => {
   const data = await prisma.user.findUnique({
     where: { id: input.id },
-    include: {
+    select: {
+      id: true,
+      name: true,
+      avatar: true,
+      bio: true,
+      role: true,
+      status: true,
+      register_time: true,
+      moemoepoint: true,
       _count: {
         select: {
           patch_resource: { where: getProfileResourceWhere(visibility) },
@@ -43,7 +51,6 @@ export const getUserProfile = async (
     id: data.id,
     requestUserUid: currentUserUid,
     name: data.name,
-    email: data.email,
     avatar: data.avatar,
     bio: data.bio,
     role: data.role,

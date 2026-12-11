@@ -35,13 +35,21 @@ export default async function Kun({ params, children }: Props) {
     return <ErrorComponent error={'提取页面参数错误'} />
   }
 
+  const payload = await verifyHeaderCookie()
+  if (!payload?.uid) {
+    return (
+      <div className="w-full py-8 mx-auto">
+        <KunNull message="请登录后查看用户个人信息" />
+      </div>
+    )
+  }
+
   const user = await kunGetActions(Number(id))
   if (!user || typeof user === 'string') {
     return <ErrorComponent error={user} />
   }
 
-  const payload = await verifyHeaderCookie()
-  const scope = payload?.uid ? await getSessionRenderState() : null
+  const scope = await getSessionRenderState()
 
   return (
     <div className="w-full py-8 mx-auto">
@@ -49,32 +57,28 @@ export default async function Kun({ params, children }: Props) {
         routeKey={`/user/${user.id}`}
         title={`${user.name} 的主页`}
       />
-      {payload?.uid ? (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <UserProfile user={user} />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <UserProfile user={user} />
 
-          <div className="min-w-0 space-y-6 lg:col-span-2">
-            <UserStats user={user} />
-            <UserContributions
-              key={JSON.stringify([user.id, getBrowsingScopeKey(scope)])}
-              uid={user.id}
-              firstYear={Number(
-                formatShanghaiCalendarDate(new Date(user.registerTime)).slice(
-                  0,
-                  4
-                )
-              )}
-              currentYear={Number(
-                formatShanghaiCalendarDate(new Date()).slice(0, 4)
-              )}
-            />
-            <UserActivity id={user.id} />
-            {children}
-          </div>
+        <div className="min-w-0 space-y-6 lg:col-span-2">
+          <UserStats user={user} />
+          <UserContributions
+            key={JSON.stringify([user.id, getBrowsingScopeKey(scope)])}
+            uid={user.id}
+            firstYear={Number(
+              formatShanghaiCalendarDate(new Date(user.registerTime)).slice(
+                0,
+                4
+              )
+            )}
+            currentYear={Number(
+              formatShanghaiCalendarDate(new Date()).slice(0, 4)
+            )}
+          />
+          <UserActivity id={user.id} />
+          {children}
         </div>
-      ) : (
-        <KunNull message="请登录后查看用户个人信息" />
-      )}
+      </div>
     </div>
   )
 }
