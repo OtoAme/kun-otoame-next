@@ -14,7 +14,12 @@ const mocks = vi.hoisted(() => {
     patch_resource_link: { findUnique: vi.fn() },
     patch_resource: { findUnique: vi.fn(), updateMany: vi.fn() },
     patch_resource_access: { updateMany: vi.fn() },
-    patch_resource_link_maintenance: { updateMany: vi.fn(), findUnique: vi.fn() },
+    patch_resource_link_check: { updateMany: vi.fn() },
+    help_post: { updateMany: vi.fn() },
+    patch_resource_link_maintenance: {
+      updateMany: vi.fn(),
+      findUnique: vi.fn()
+    },
     patch_resource_link_maintenance_event: { updateMany: vi.fn() },
     patch_resource_link_maintenance_participant: { findMany: vi.fn() },
     patch: { findUnique: vi.fn(), findMany: vi.fn() },
@@ -25,6 +30,10 @@ const mocks = vi.hoisted(() => {
   return { tx, updatePatchAttributes: vi.fn() }
 })
 
+vi.mock('~/lib/redis', () => ({ delKv: vi.fn() }))
+vi.mock('~/app/api/patch/revalidate', () => ({
+  safeRevalidatePath: vi.fn(() => true)
+}))
 vi.mock('~/prisma', () => ({ prisma: mocks.tx }))
 vi.mock('~/prisma/index', () => ({ prisma: mocks.tx }))
 vi.mock('~/app/api/patch/resource/_helper', () => ({
@@ -145,6 +154,7 @@ let resource: {
   name: string
   section: string
   patch_id: number
+  updated: Date
   status: number
   user_id: number
   user: { role: number }
@@ -170,6 +180,7 @@ beforeEach(() => {
     name: 'Synthetic resource',
     section: 'galgame',
     patch_id: 7,
+    updated: now,
     status: 0,
     user_id: 6,
     user: { role: 1 },
@@ -183,6 +194,24 @@ beforeEach(() => {
       const values = query.values
       sqlCalls.push({ sql, values })
       if (sql.includes('patch_resource_link_maintenance')) return []
+      if (sql.includes('FOR SHARE NOWAIT'))
+        return [{ id: 9, role: 3, status: 0, name: '管理员' }]
+      if (sql.includes('FROM patch_resource_link WHERE'))
+        return structuredClone(links)
+      if (sql.includes('FROM patch_resource WHERE'))
+        return [structuredClone(resource)]
+      if (sql.includes('FROM patch\n'))
+        return [
+          { ...resource.patch, content_limit: 'sfw', status: 0 },
+          {
+            id: 11,
+            unique_id: 'SYN00002',
+            name: '目标',
+            status: 0,
+            content_limit: 'sfw'
+          }
+        ]
+      if (sql.includes('FROM help_post')) return []
       if (sql.includes('FOR KEY SHARE'))
         return values
           .filter((value) => typeof value === 'number')
@@ -211,6 +240,7 @@ beforeEach(() => {
       }
       if (sql.includes("payload->'link_health'"))
         return (contexts.get(values[0] as number) ?? []).map((value) => ({
+          created: new Date(now.getTime() + 1000),
           context: value
         }))
       if (sql.includes('CROSS JOIN LATERAL')) {
@@ -247,22 +277,29 @@ beforeEach(() => {
           .sort((a, b) => a.id - b.id)
       }
       if (sql.includes('FROM ops_case'))
-        return cases.filter((row) => row.id === values[0]).map((row) => structuredClone(row))
+        return cases
+          .filter((row) => row.id === values[0])
+          .map((row) => structuredClone(row))
       throw new Error('Unexpected query in isolated case test')
     }
   )
   mocks.tx.ops_case.findUnique.mockImplementation(
     async ({ where }: { where: { id?: number; dedup_key?: string } }) =>
-      structuredClone(cases.find((row) =>
-        where.id === undefined
-          ? row.dedup_key === where.dedup_key
-          : row.id === where.id
-      ) ?? null)
+      structuredClone(
+        cases.find((row) =>
+          where.id === undefined
+            ? row.dedup_key === where.dedup_key
+            : row.id === where.id
+        ) ?? null
+      )
   )
   mocks.tx.ops_case.updateMany.mockImplementation(async ({ where, data }) => {
     const matched = cases.filter(
       (item) =>
-        (where.id === undefined || item.id === where.id) &&
+        (where.id === undefined ||
+          (typeof where.id === 'number'
+            ? item.id === where.id
+            : where.id.in.includes(item.id))) &&
         (where.target_type === undefined ||
           item.target_type === where.target_type) &&
         (where.target_id === undefined || typeof where.target_id === 'number'
@@ -423,16 +460,36 @@ const close = (
 describe('closeLinkCases caller transaction boundary', () => {
   it('completes maintenance for every existing deletion caller even when feedback had no separate health notice', async () => {
     mocks.tx.patch_resource_link_maintenance.findUnique.mockResolvedValue({
-      id:1,revision:1,events:[{id:70,active_key:'maintenance:1',state:'pending'}]
+      id: 1,
+      revision: 1,
+      events: [{ id: 70, active_key: 'maintenance:1', state: 'pending' }]
     })
-    mocks.tx.patch_resource_link_maintenance.updateMany.mockResolvedValue({count:1})
-    mocks.tx.patch_resource_link_maintenance_event.updateMany.mockResolvedValue({count:1})
-    mocks.tx.patch_resource_link_maintenance_participant.findMany.mockResolvedValue([{user_id:22}])
-    await close({linkIds:[12]})
-    expect(mocks.tx.patch_resource_link_maintenance_event.updateMany.mock.calls[0][0]).toMatchObject({
-      where:{id:70},data:{active_key:null,state:'handled',outcome:'removed'}
+    mocks.tx.patch_resource_link_maintenance.updateMany.mockResolvedValue({
+      count: 1
     })
-    expect(createNotificationBatch).toHaveBeenCalledWith([expect.objectContaining({ event_type: 'maintenance-result', recipient_id: 22, link: '/SYN00001?tab=resources#resource-3' })], mocks.tx)
+    mocks.tx.patch_resource_link_maintenance_event.updateMany.mockResolvedValue(
+      { count: 1 }
+    )
+    mocks.tx.patch_resource_link_maintenance_participant.findMany.mockResolvedValue(
+      [{ user_id: 22 }]
+    )
+    await close({ linkIds: [12] })
+    expect(
+      mocks.tx.patch_resource_link_maintenance_event.updateMany.mock.calls[0][0]
+    ).toMatchObject({
+      where: { id: 70 },
+      data: { active_key: null, state: 'handled', outcome: 'removed' }
+    })
+    expect(createNotificationBatch).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          event_type: 'maintenance-result',
+          recipient_id: 22,
+          link: '/SYN00001?tab=resources#resource-3'
+        })
+      ],
+      mocks.tx
+    )
     expect(mocks.tx.user_message.createMany).toHaveBeenCalledOnce()
   })
   it('empty selections perform no queries or side effects', async () => {
@@ -447,10 +504,16 @@ describe('closeLinkCases caller transaction boundary', () => {
     expect(mocks.tx.user_message.createMany).not.toHaveBeenCalled()
   })
   it('excludes recipients already notified by the same maintenance response while keeping others', async () => {
-    await closeLinkCases(mocks.tx as never, { linkIds: [12], resolution: 'verified_available', actorType: 'publisher', actorId: 6,
-      excludeRecipientIds: [22], now })
+    await closeLinkCases(mocks.tx as never, {
+      linkIds: [12],
+      resolution: 'verified_available',
+      actorType: 'publisher',
+      actorId: 6,
+      excludeRecipientIds: [22],
+      now
+    })
     expect(mocks.tx.user_message.createMany).not.toHaveBeenCalled()
-    expect(cases.find((row) => row.id===40)?.status).toBe('resolved')
+    expect(cases.find((row) => row.id === 40)?.status).toBe('resolved')
   })
 
   it('rejects multiple selectors and invalid IDs before locking', async () => {
@@ -471,8 +534,12 @@ describe('closeLinkCases caller transaction boundary', () => {
     expect(sqlCalls[0].sql).toContain('ORDER BY l.id ASC')
     expect(sqlCalls[0].sql).toContain('FOR UPDATE OF l')
     expect(sqlCalls[0].sql).not.toContain('FOR UPDATE OF r')
-    const caseIndex = sqlCalls.findIndex((query) => query.sql.includes('dedup_key IN'))
-    const maintenanceIndex = sqlCalls.findIndex((query) => query.sql.includes('patch_resource_link_maintenance'))
+    const caseIndex = sqlCalls.findIndex((query) =>
+      query.sql.includes('dedup_key IN')
+    )
+    const maintenanceIndex = sqlCalls.findIndex((query) =>
+      query.sql.includes('patch_resource_link_maintenance')
+    )
     expect(maintenanceIndex).toBeGreaterThan(0)
     expect(caseIndex).toBeGreaterThan(maintenanceIndex)
     expect(sqlCalls[caseIndex].sql).toContain('ORDER BY id ASC')
@@ -581,13 +648,25 @@ describe('closeLinkCases caller transaction boundary', () => {
 
 describe('system link case creation, context and permissions', () => {
   it('reuses historical publisher read permission without marking notices, and rejects unrelated users', async () => {
-    cases = []; contexts.clear(); subscribers.clear()
+    cases = []
+    contexts.clear()
+    subscribers.clear()
     await open()
-    const changedAt = new Date(now.getTime()+1000)
-    Object.assign(links[0],{health:'disputed',evidence_round:1,health_changed_at:changedAt})
-    await open({...context(),health:'disputed',source:'owner_verification',evidenceRound:1,healthChangedAt:changedAt.toISOString()})
-    expect(await canReadCaseForViewer(mocks.tx as never,50,6,1)).toBe(true)
-    expect(await canReadCaseForViewer(mocks.tx as never,50,88,1)).toBe(false)
+    const changedAt = new Date(now.getTime() + 1000)
+    Object.assign(links[0], {
+      health: 'disputed',
+      evidence_round: 1,
+      health_changed_at: changedAt
+    })
+    await open({
+      ...context(),
+      health: 'disputed',
+      source: 'owner_verification',
+      evidenceRound: 1,
+      healthChangedAt: changedAt.toISOString()
+    })
+    expect(await canReadCaseForViewer(mocks.tx as never, 50, 6, 1)).toBe(true)
+    expect(await canReadCaseForViewer(mocks.tx as never, 50, 88, 1)).toBe(false)
     expect(mocks.tx.user_message.updateMany).not.toHaveBeenCalled()
   })
   const open = (value: LinkCaseContext = context(), reporterIds = [22, 33]) =>
@@ -653,94 +732,121 @@ describe('system link case creation, context and permissions', () => {
       cases = []
       contexts.clear()
       subscribers.clear()
-      Object.assign(links[0], { storage, health: 'disputed', evidence_round: 1 })
+      Object.assign(links[0], {
+        storage,
+        health: 'disputed',
+        evidence_round: 1
+      })
       const owned: LinkCaseContext = {
         ...context(),
         health: 'disputed',
         source: 'owner_verification',
         evidenceRound: 1
       }
-      const disputed: LinkCaseContext = source === 'owner_verification'
-        ? owned
-        : {
-            ...owned,
-            source,
-            machine: {
-              provider: 'quark',
-              reason: 'share_available',
-              checkedAt: now.toISOString()
+      const disputed: LinkCaseContext =
+        source === 'owner_verification'
+          ? owned
+          : {
+              ...owned,
+              source,
+              machine: {
+                provider: 'quark',
+                reason: 'share_available',
+                checkedAt: now.toISOString()
+              }
             }
-          }
-      expect(await open(disputed)).toEqual({ caseId: 50, created: true, changed: true })
-      expect(cases[0]).toMatchObject({ kind: 'link_disputed', owner_type: 'staff', owner_id: null })
+      expect(await open(disputed)).toEqual({
+        caseId: 50,
+        created: true,
+        changed: true
+      })
+      expect(cases[0]).toMatchObject({
+        kind: 'link_disputed',
+        owner_type: 'staff',
+        owner_id: null
+      })
       expect(mocks.tx.user_message.createMany).toHaveBeenCalledOnce()
       expect(mocks.tx.user_message.createMany.mock.calls[0][0].data).toEqual([
-        expect.objectContaining({ recipient_id: 9, type: 'system', link: '/dashboard/case/50' })
+        expect.objectContaining({
+          recipient_id: 9,
+          type: 'system',
+          link: '/dashboard/case/50'
+        })
       ])
-      expect(await open(disputed, [44])).toEqual({ caseId: 50, created: false, changed: false })
+      expect(await open(disputed, [44])).toEqual({
+        caseId: 50,
+        created: false,
+        changed: false
+      })
       expect(mocks.tx.user_message.createMany).toHaveBeenCalledOnce()
     }
   )
 
-  it.each(['quark', 'touchgal'])('promotes a %s suspect to disputed without another publisher reminder and preserves machine conflict on later reports', async (storage) => {
-    cases = []
-    contexts.clear()
-    subscribers.clear()
-    links[0].storage = storage
-    await open()
-    const changedAt = new Date(now.getTime() + 1000)
-    Object.assign(links[0], {
-      health: 'disputed',
-      evidence_round: 1,
-      health_changed_at: changedAt
-    })
-    const disputed: LinkCaseContext = {
-      ...context(),
-      health: 'disputed',
-      source: 'machine_user_conflict',
-      evidenceRound: 1,
-      healthChangedAt: changedAt.toISOString(),
-      machine: {
-        provider: 'quark',
-        reason: 'share_available',
-        checkedAt: now.toISOString()
+  it.each(['quark', 'touchgal'])(
+    'promotes a %s suspect to disputed without another publisher reminder and preserves machine conflict on later reports',
+    async (storage) => {
+      cases = []
+      contexts.clear()
+      subscribers.clear()
+      links[0].storage = storage
+      await open()
+      const changedAt = new Date(now.getTime() + 1000)
+      Object.assign(links[0], {
+        health: 'disputed',
+        evidence_round: 1,
+        health_changed_at: changedAt
+      })
+      const disputed: LinkCaseContext = {
+        ...context(),
+        health: 'disputed',
+        source: 'machine_user_conflict',
+        evidenceRound: 1,
+        healthChangedAt: changedAt.toISOString(),
+        machine: {
+          provider: 'quark',
+          reason: 'share_available',
+          checkedAt: now.toISOString()
+        }
       }
+      const result = await open(disputed)
+      expect(result).toEqual({ caseId: 50, created: false, changed: true })
+      expect(cases).toHaveLength(1)
+      expect(cases[0]).toMatchObject({
+        kind: 'link_disputed',
+        owner_type: 'staff',
+        owner_id: null,
+        dedup_key: 'link:12:v:1'
+      })
+      expect(messages[1]).toMatchObject({
+        event: 'escalated',
+        payload: { actor_type: 'system', link_health: disputed }
+      })
+      const notices = mocks.tx.user_message.createMany.mock.calls.at(-1)![0]
+        .data as { recipient_id: number; link: string }[]
+      const recipients = notices.map((row) => row.recipient_id)
+      expect([...recipients].sort((left, right) => left - right)).toEqual([
+        9, 22, 33
+      ])
+      expect(notices.find((row) => row.recipient_id === 9)?.link).toBe(
+        '/dashboard/case/50'
+      )
+      const before = messages.length
+      const ownerContext: LinkCaseContext = {
+        ...context(),
+        health: 'disputed',
+        source: 'owner_verification',
+        evidenceRound: 1,
+        healthChangedAt: changedAt.toISOString()
+      }
+      expect(await open(ownerContext, [44])).toEqual({
+        caseId: 50,
+        created: false,
+        changed: false
+      })
+      expect(messages).toHaveLength(before)
+      expect(await readLinkCaseContext(mocks.tx as never, 50)).toEqual(disputed)
     }
-    const result = await open(disputed)
-    expect(result).toEqual({ caseId: 50, created: false, changed: true })
-    expect(cases).toHaveLength(1)
-    expect(cases[0]).toMatchObject({
-      kind: 'link_disputed',
-      owner_type: 'staff',
-      owner_id: null,
-      dedup_key: 'link:12:v:1'
-    })
-    expect(messages[1]).toMatchObject({
-      event: 'escalated',
-      payload: { actor_type: 'system', link_health: disputed }
-    })
-    const notices = mocks.tx.user_message.createMany.mock.calls
-      .at(-1)![0]
-      .data as { recipient_id: number; link: string }[]
-    const recipients = notices.map((row) => row.recipient_id)
-    expect([...recipients].sort((left, right) => left - right)).toEqual([9, 22, 33])
-    expect(notices.find((row) => row.recipient_id === 9)?.link).toBe('/dashboard/case/50')
-    const before = messages.length
-    const ownerContext: LinkCaseContext = {
-      ...context(),
-      health: 'disputed',
-      source: 'owner_verification',
-      evidenceRound: 1,
-      healthChangedAt: changedAt.toISOString()
-    }
-    expect(await open(ownerContext, [44])).toEqual({
-      caseId: 50,
-      created: false,
-      changed: false
-    })
-    expect(messages).toHaveLength(before)
-    expect(await readLinkCaseContext(mocks.tx as never, 50)).toEqual(disputed)
-  })
+  )
 
   it('promotion uses the supplied clock so latest-context ordering does not select the older initial row', async () => {
     cases = []
@@ -840,8 +946,12 @@ describe('system link case creation, context and permissions', () => {
       recipient_id: number
       link: string
     }[]
-    expect(notices.map((row) => row.recipient_id).sort((left, right) => left - right)).toEqual([9, 22, 33])
-    expect(notices.find((row) => row.recipient_id === 9)?.link).toBe('/dashboard/case/50')
+    expect(
+      notices.map((row) => row.recipient_id).sort((left, right) => left - right)
+    ).toEqual([9, 22, 33])
+    expect(notices.find((row) => row.recipient_id === 9)?.link).toBe(
+      '/dashboard/case/50'
+    )
     const publisher = await getCase(50, 6, 1, { db: mocks.tx as never })
     expect(typeof publisher).not.toBe('string')
     const count = messages.length
@@ -861,48 +971,85 @@ describe('system link case creation, context and permissions', () => {
     })
   })
 
-  it.each(['suspect', 'disputed'] as const)('keeps notifying the publisher about real staff dialogue on a %s link case', async (health) => {
-    cases = []
-    contexts.clear()
-    subscribers.clear()
-    links[0].health = health
-    await open(health === 'suspect' ? context() : {
-      ...context(), health: 'disputed', source: 'owner_verification'
-    })
-    mocks.tx.user_message.createMany.mockClear()
-    const result = await appendCaseMessage(
-      { caseId: 50, content: '已查看反馈，请补充复现步骤。' },
-      9,
-      3,
-      { now, db: mocks.tx as never }
-    )
-    expect(result).toMatchObject({ message: { body: '已查看反馈，请补充复现步骤。' } })
-    expect(mocks.tx.user_message.createMany).toHaveBeenCalledOnce()
-    expect(mocks.tx.user_message.createMany.mock.calls[0][0].data).toEqual([
-      expect.objectContaining({ recipient_id: 6, sender_id: 9, type: 'system', link: '/workspace/issues/50', content: expect.stringContaining('有新的回复') })
-    ])
-  })
+  it.each(['suspect', 'disputed'] as const)(
+    'keeps notifying the publisher about real staff dialogue on a %s link case',
+    async (health) => {
+      cases = []
+      contexts.clear()
+      subscribers.clear()
+      links[0].health = health
+      await open(
+        health === 'suspect'
+          ? context()
+          : {
+              ...context(),
+              health: 'disputed',
+              source: 'owner_verification'
+            }
+      )
+      mocks.tx.user_message.createMany.mockClear()
+      const result = await appendCaseMessage(
+        { caseId: 50, content: '已查看反馈，请补充复现步骤。' },
+        9,
+        3,
+        { now, db: mocks.tx as never }
+      )
+      expect(result).toMatchObject({
+        message: { body: '已查看反馈，请补充复现步骤。' }
+      })
+      expect(mocks.tx.user_message.createMany).toHaveBeenCalledOnce()
+      expect(mocks.tx.user_message.createMany.mock.calls[0][0].data).toEqual([
+        expect.objectContaining({
+          recipient_id: 6,
+          sender_id: 9,
+          type: 'system',
+          link: '/workspace/issues/50',
+          content: expect.stringContaining('有新的回复')
+        })
+      ])
+    }
+  )
 
   it('keeps notifying the publisher and reporters of an administrator link decision', async () => {
     cases = []
     contexts.clear()
     subscribers.clear()
     links[0].health = 'disputed'
-    await open({ ...context(), health: 'disputed', source: 'owner_verification' })
+    await open({
+      ...context(),
+      health: 'disputed',
+      source: 'owner_verification'
+    })
     mocks.tx.user_message.createMany.mockClear()
-    expect(await closeLinkCases(mocks.tx as never, {
-      targets: [{ linkId: 12, linkVersion: 1 }],
-      resolution: 'staff_available', actorType: 'staff', actorId: 9, now
-    })).toEqual({ closedCaseIds: [50] })
-    expect(cases[0]).toMatchObject({ status: 'resolved', resolution: 'staff_available' })
+    expect(
+      await closeLinkCases(mocks.tx as never, {
+        targets: [{ linkId: 12, linkVersion: 1 }],
+        resolution: 'staff_available',
+        actorType: 'staff',
+        actorId: 9,
+        now
+      })
+    ).toEqual({ closedCaseIds: [50] })
+    expect(cases[0]).toMatchObject({
+      status: 'resolved',
+      resolution: 'staff_available'
+    })
     expect(mocks.tx.user_message.createMany).toHaveBeenCalledOnce()
     const notices = mocks.tx.user_message.createMany.mock.calls[0][0].data as {
       recipient_id: number
       link: string
     }[]
-    expect(notices.map((row) => row.recipient_id).sort((left, right) => left - right)).toEqual([6, 22, 33])
-    expect(notices.find((row) => row.recipient_id === 6)).toMatchObject({ type: 'system', link: '/workspace/issues/50', content: expect.stringContaining('已有处理结果') })
-    expect(mocks.tx.admin_log.create).toHaveBeenCalledWith({ data: expect.objectContaining({ type: 'case_close', user_id: 9 }) })
+    expect(
+      notices.map((row) => row.recipient_id).sort((left, right) => left - right)
+    ).toEqual([6, 22, 33])
+    expect(notices.find((row) => row.recipient_id === 6)).toMatchObject({
+      type: 'system',
+      link: '/workspace/issues/50',
+      content: expect.stringContaining('已有处理结果')
+    })
+    expect(mocks.tx.admin_log.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ type: 'case_close', user_id: 9 })
+    })
   })
 
   it('rejects stale/foreign basis and malformed latest context without falling back or opening a replacement', async () => {
@@ -1126,7 +1273,7 @@ describe('system link case creation, context and permissions', () => {
     })
   })
 
-  it('resource move preserves link versions, nulls acquisition link references and rebinds only valid current contexts', async () => {
+  it('resource move preserves link versions, preserves acquisition link references and rebinds only valid current contexts', async () => {
     const parent = {
       ...caseRow(99, 3, 1),
       target_type: 'resource',
@@ -1141,7 +1288,19 @@ describe('system link case creation, context and permissions', () => {
     contexts.set(10, [null, context(13, 2)])
     const versions = links.map((link) => [link.id, link.version])
     const result = await handleCaseResource(
-      { caseId: 99, action: 'move', targetPatchId: 11, content: '' },
+      {
+        caseId: 99,
+        action: 'move',
+        targetPatchId: 11,
+        content: '',
+        resourceId: 3,
+        expectedFromPatchId: 7,
+        expectedStatus: 0,
+        expectedUpdatedAt: now.toISOString(),
+        expectedFromContentLimit: 'sfw',
+        expectedTargetContentLimit: 'sfw',
+        expectedRevision: 0
+      },
       9,
       3,
       { db: mocks.tx as never, now }
@@ -1154,7 +1313,7 @@ describe('system link case creation, context and permissions', () => {
     expect(links.map((link) => [link.id, link.version])).toEqual(versions)
     expect(mocks.tx.patch_resource_access.updateMany).toHaveBeenCalledWith({
       where: { resource_id: 3 },
-      data: { patch_id: 11, link_id: null, updated: now }
+      data: { patch_id: 11, updated: now }
     })
     expect(cases.find((row) => row.id === 40)).toMatchObject({
       patch_id: 11,
@@ -1168,8 +1327,13 @@ describe('system link case creation, context and permissions', () => {
     })
     expect(await readLinkCaseContext(mocks.tx as never, 10)).toBeNull()
     expect(parent.status).toBe('resolved')
+    const contextMessage = messages.find(
+      (message) => message.event === 'resource_moved'
+    )
+    expect(contextMessage?.created).toEqual(new Date(now.getTime() + 1000))
+    expect(contextMessage?.payload).not.toHaveProperty('from_owner_id')
     const linkLock = sqlCalls.findIndex((call) =>
-      call.sql.includes('FROM patch_resource_link l')
+      call.sql.includes('FROM patch_resource_link WHERE')
     )
     const caseLocks = sqlCalls.findIndex((call) =>
       call.sql.includes("target_type='resource' AND target_id")

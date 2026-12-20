@@ -105,6 +105,10 @@ export const LINK_HEALTH_ERRORS = {
     status: 409,
     message: '该链接的处理状态已变化，请刷新后重试'
   },
+  resource_busy: {
+    status: 503,
+    message: '当前条目或资源正在处理其他操作，请稍后重试'
+  },
   resource_conflict: {
     status: 409,
     message: '该资源已被他人修改，请刷新后重试'

@@ -215,7 +215,12 @@ export interface SearchableListPageProps<Row extends { id: number }> {
     row: Row,
     actions: { onUpdated: () => void; onDeleted: (count: number) => void }
   ) => ReactNode
-  /** Omitted when the list has no batch action; rows then have no checkbox. */
+  batchActions?: (props: {
+    rows: Row[]
+    ids: number[]
+    clearSelection: () => void
+    refresh: () => void
+  }) => ReactNode
   batchDelete?: (props: {
     ids: number[]
     onDeleted: (count: number) => void
@@ -271,6 +276,7 @@ export function SearchableListPage<Row extends { id: number }>({
   columns,
   card,
   detail,
+  batchActions,
   batchDelete,
   searchByUser = true,
   hideSearch = false,
@@ -421,6 +427,7 @@ export function SearchableListPage<Row extends { id: number }>({
     const handleEscape = (event: globalThis.KeyboardEvent) => {
       if (
         event.key === 'Escape' &&
+        !event.defaultPrevented &&
         query.selected !== null &&
         !document.querySelector('[role="dialog"], [role="alertdialog"]')
       ) {
@@ -438,7 +445,7 @@ export function SearchableListPage<Row extends { id: number }>({
     (column) => !column.minWidth || listWidth >= column.minWidth
   )
   const asCards = listWidth > 0 && listWidth < 480
-  const selectable = Boolean(batchDelete)
+  const selectable = Boolean(batchDelete || batchActions)
   const columnCount = visibleColumns.length + Number(selectable)
   const searchLabels: Record<ListSearchType, string> = {
     content: contentLabel,
@@ -539,6 +546,12 @@ export function SearchableListPage<Row extends { id: number }>({
             已选 {checked.size} 条
           </span>
         )}
+        {batchActions?.({
+          rows: rows.filter((row) => checked.has(row.id)),
+          ids: [...checked],
+          clearSelection: () => setChecked(new Set()),
+          refresh
+        })}
         {batchDelete?.({ ids: [...checked], onDeleted: handleDeleted })}
       </div>
       {chips.length > 0 && (

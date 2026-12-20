@@ -45,6 +45,7 @@ const resource = (id = 2, health = 'ok') => ({
   status: 0,
   user_id: 7,
   patch_id: 1,
+  updated: new Date(0),
   created: new Date('2026-10-09T00:00:00Z'),
   patch: { unique_id: 'abcdefgh', name: 'Game' },
   user: {

@@ -18,7 +18,7 @@ const error = (code: string) =>
     }
   })
 beforeEach(() => vi.resetAllMocks())
-it.each(['40P01', '40001'])(
+it.each(['40P01', '40001', '55P03'])(
   'restarts only a fully rolled-back transaction for canonical nested SQLSTATE %s',
   async (code) => {
     const work = vi.fn(async () => ({ committed: true }))

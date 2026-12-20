@@ -1,13 +1,15 @@
+import { RESOURCE_REVIEW_CHANGED } from '~/constants/admin'
 import { notifyFollowedPublication } from '~/app/api/utils/followedPublication'
 import { closeLinkCases } from '~/app/api/case/linkHealth'
 import {
   lockResourceForMutation,
+  lockPatchForResourceWrite,
   resourcePostCommit,
   ResourceMutationError,
   runResourceMutation
 } from '~/app/api/patch/resource/mutation'
 import { z } from 'zod'
-import { prisma } from '~/prisma/index'
+import { lockResourceForLinkChanges } from '~/app/api/patch/resource/maintenance/service'
 import { createMessage } from '~/app/api/utils/message'
 import {
   approvePatchResourceSchema,
@@ -19,182 +21,118 @@ import {
   updatePatchAttributes
 } from '~/app/api/patch/resource/_helper'
 
-export const approvePatchResource = async (
-  input: z.infer<typeof approvePatchResourceSchema>,
-  adminUid: number
+type Review = z.infer<typeof approvePatchResourceSchema>
+
+const reviewResource = async (
+  input: Review,
+  adminUid: number,
+  reason?: string
 ) => {
   const { resourceId } = input
-
-  const resource = await prisma.patch_resource.findUnique({
-    where: { id: resourceId },
-    include: {
-      user: {
-        select: {
-          name: true
-        }
-      },
-      patch: {
-        select: {
-          unique_id: true,
-          name: true
-        }
-      },
-      links: {
-        orderBy: { sort_order: 'asc' }
-      }
-    }
-  })
-  if (!resource) {
-    return '该资源不存在'
-  }
-  if (resource.status !== 2) {
-    return '当前资源状态无需审核'
-  }
-
-  const admin = await prisma.user.findUnique({ where: { id: adminUid } })
-  if (!admin) {
-    return '管理员不存在'
-  }
-
-  const result = await prisma.$transaction(async (prisma) => {
-    const claimed = await prisma.patch_resource.updateMany({
-      where: { id: resourceId, status: 2 },
-      data: { status: { set: 0 } }
-    })
-    if (claimed.count === 0) {
-      return null
-    }
-
-    const uniqueId = await updatePatchAttributes(resource.patch_id, prisma)
-
-    const resourceTypeName =
-      resource.section === 'galgame' ? '游戏资源' : '补丁资源'
-
-    await createMessage(
-      {
-        event_type: 'resource-result',
-        actor_id: adminUid,
-        type: 'system',
-        content: `你上传的${resourceTypeName}「${resource.name || resource.patch.name}」已通过审核，感谢你的分享！`,
-        recipient_id: resource.user_id,
-        link: `/${resource.patch.unique_id}`
-      },
-      prisma
-    )
-
-    await notifyFollowedPublication(resource.patch_id, resourceId, prisma)
-    await prisma.admin_log.create({
-      data: {
-        type: 'resource_apply_approve',
-        user_id: adminUid,
-        content: `管理员 ${admin.name} 审核通过了一条${resourceTypeName}\n\nGalgame 名称:${resource.patch.name}\n资源 ID:${resource.id}\n资源标题:${resource.name}\n上传用户:${resource.user.name}`
-      }
-    })
-
-    return { uniqueId }
-  })
-  if (!result) {
-    return '当前资源状态无需审核'
-  }
-
-  await deletePatchResourceCache(result.uniqueId)
-
-  return {}
-}
-
-export const declinePatchResource = async (
-  input: z.infer<typeof declinePatchResourceSchema>,
-  adminUid: number
-) => {
-  const { resourceId, reason } = input
-
-  const resource = await prisma.patch_resource.findUnique({
-    where: { id: resourceId },
-    include: {
-      user: {
-        select: {
-          name: true
-        }
-      },
-      patch: {
-        select: {
-          unique_id: true,
-          name: true
-        }
-      },
-      links: {
-        orderBy: { sort_order: 'asc' }
-      }
-    }
-  })
-  if (!resource) {
-    return '该资源不存在'
-  }
-
-  const admin = await prisma.user.findUnique({ where: { id: adminUid } })
-  if (!admin) {
-    return '管理员不存在'
-  }
-
+  const approving = reason === undefined
   try {
     const result = await runResourceMutation(async (tx) => {
       const current = await lockResourceForMutation(tx, resourceId)
-      if (!current || current.status !== 2) return null
-      await closeLinkCases(tx, {
-        resourceIds: [current.id],
-        resolution: 'link_removed',
-        actorType: 'staff',
-        actorId: adminUid,
-        now: new Date()
+      if (!current) throw new ResourceMutationError('该资源不存在', 404)
+      if (current.status !== 2)
+        throw new ResourceMutationError('当前资源状态无需审核')
+      if (
+        current.patch_id !== input.expectedPatchId ||
+        current.updated.getTime() !== Date.parse(input.expectedUpdatedAt)
+      ) {
+        throw new ResourceMutationError(RESOURCE_REVIEW_CHANGED, 409)
+      }
+      const admin = await tx.user.findUnique({
+        where: { id: adminUid },
+        select: { name: true }
       })
-      const claimed = await tx.patch_resource.deleteMany({
-        where: { id: resourceId, status: 2 }
-      })
+      if (!admin) throw new ResourceMutationError('管理员不存在', 403)
+      const where = {
+        id: resourceId,
+        status: 2,
+        patch_id: current.patch_id,
+        updated: current.updated
+      }
+      const now = new Date()
+      if (approving) {
+        await lockPatchForResourceWrite(tx, current.patch_id)
+      } else {
+        await lockResourceForLinkChanges(tx, current)
+        await closeLinkCases(tx, {
+          resourceIds: [resourceId],
+          resolution: 'link_removed',
+          actorType: 'staff',
+          actorId: adminUid,
+          now
+        })
+      }
+      const claimed = approving
+        ? await tx.patch_resource.updateMany({
+            where,
+            data: { status: 0, updated: now }
+          })
+        : await tx.patch_resource.deleteMany({ where })
       if (claimed.count !== 1)
         throw new ResourceMutationError('当前资源状态无需审核')
       const uniqueId = await updatePatchAttributes(current.patch_id, tx)
       const resourceTypeName =
         current.section === 'galgame' ? '游戏资源' : '补丁资源'
+      const resultText = approving
+        ? '已通过审核，感谢你的分享！'
+        : `未通过审核，原因：${reason}`
       await createMessage(
         {
           event_type: 'resource-result',
           actor_id: adminUid,
           type: 'system',
-          content: `你上传的${resourceTypeName}「${current.name || current.patch.name}」未通过审核，原因：${reason}`,
+          content: `你上传的${resourceTypeName}「${current.name || current.patch.name}」${resultText}`,
           recipient_id: current.user_id,
-          link: '/'
+          link: approving ? `/${current.patch.unique_id}` : '/'
         },
         tx
       )
+      if (approving)
+        await notifyFollowedPublication(current.patch_id, resourceId, tx)
+      const action = approving ? '审核通过' : '拒绝'
       await tx.admin_log.create({
         data: {
-          type: 'resource_apply_decline',
+          type: approving ? 'resource_apply_approve' : 'resource_apply_decline',
           user_id: adminUid,
-          content: `管理员 ${admin.name} 拒绝了一条${resourceTypeName}\n\n拒绝原因:${reason}\nGalgame 名称:${current.patch.name}\n资源 ID:${current.id}\n资源标题:${current.name}\n上传用户:${current.user.name}`
+          content: `管理员 ${admin.name} ${action}了一条${resourceTypeName}\n\n${approving ? '' : `拒绝原因:${reason}\n`}Galgame 名称:${current.patch.name}\n资源 ID:${current.id}\n资源标题:${current.name}\n上传用户:${current.user.name}`
         }
       })
       return {
         uniqueId,
-        s3Contents: [
-          ...new Set(
-            current.links
-              .filter((link) => link.storage === 's3')
-              .map((link) => link.content)
-          )
-        ]
+        s3Contents: approving
+          ? []
+          : [
+              ...new Set(
+                current.links
+                  .filter((link) => link.storage === 's3')
+                  .map((link) => link.content)
+              )
+            ]
       }
     })
-    if (!result) return '当前资源状态无需审核'
-    await resourcePostCommit('decline-resource-cache', () =>
+    await resourcePostCommit('review-resource-cache', () =>
       deletePatchResourceCache(result.uniqueId)
     )
-    for (const content of result.s3Contents)
+    for (const content of result.s3Contents) {
       await resourcePostCommit('decline-resource-object', () =>
         deletePatchResourceLink(content)
       )
+    }
     return {}
   } catch (error) {
     if (error instanceof ResourceMutationError) return error.message
     throw error
   }
 }
+
+export const approvePatchResource = (input: Review, adminUid: number) =>
+  reviewResource(input, adminUid)
+
+export const declinePatchResource = (
+  input: z.infer<typeof declinePatchResourceSchema>,
+  adminUid: number
+) => reviewResource(input, adminUid, input.reason)

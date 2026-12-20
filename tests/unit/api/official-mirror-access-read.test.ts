@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const db = vi.hoisted(() => ({
   patch_resource: { findMany: vi.fn() },
   patch_resource_access_grant: { findMany: vi.fn(), findUnique: vi.fn() },
-  patch_resource_access: { findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
+  patch_resource_access: {
+    findMany: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn()
+  },
   $transaction: vi.fn()
 }))
 
@@ -60,6 +64,7 @@ const resource = () => ({
   status: 0,
   user_id: 7,
   patch_id: 1,
+  updated: new Date(0),
   created: new Date('2026-10-09T00:00:00.000Z'),
   publisher_left_at: new Date('2026-10-08T00:00:00.000Z'),
   patch: { unique_id: 'abcdefgh' },
@@ -145,9 +150,13 @@ describe('official mirror public read and restore', () => {
   })
 
   it('applies game visibility before returning a revealed resource', async () => {
-    await getPatchResource({ patchId: 1 }, { uid: 7, role: 1 }, {
-      content_limit: 'sfw'
-    })
+    await getPatchResource(
+      { patchId: 1 },
+      { uid: 7, role: 1 },
+      {
+        content_limit: 'sfw'
+      }
+    )
 
     expect(db.patch_resource.findMany).toHaveBeenCalledWith(
       expect.objectContaining({

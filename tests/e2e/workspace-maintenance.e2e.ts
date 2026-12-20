@@ -1233,6 +1233,10 @@ const main = async () => {
       public: true
     }
   })
+  const moveSnapshot = await prisma.patch_resource.findUniqueOrThrow({
+    where: { id: movable.id },
+    select: { updated: true, status: true }
+  })
   const eventBeforeMove = (
     await pool.query(
       'SELECT round,state,publisher_notified_at,result_notified_at FROM patch_resource_link_maintenance_event WHERE id=$1',
@@ -1243,6 +1247,13 @@ const main = async () => {
     await request(staff, 'POST', `/api/admin/case/${moveCase.id}/resource`, {
       action: 'move',
       targetPatchId: destination.id,
+      resourceId: movable.id,
+      expectedFromPatchId: patch.id,
+      expectedStatus: moveSnapshot.status,
+      expectedUpdatedAt: moveSnapshot.updated.toISOString(),
+      expectedRevision: moveCase.revision,
+      expectedFromContentLimit: patch.content_limit,
+      expectedTargetContentLimit: destination.content_limit,
       content: '移动到正确的测试条目。'
     })
   )

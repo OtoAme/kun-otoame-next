@@ -67,7 +67,9 @@ export const ResourceApprovalButton = ({
     const res = await kunFetchPut<KunResponse<{}>>(
       '/admin/resource-apply/approve',
       {
-        resourceId: resource.id
+        resourceId: resource.id,
+        expectedPatchId: resource.patchId,
+        expectedUpdatedAt: resource.updated
       }
     )
     kunErrorHandler(res, () => {
@@ -91,6 +93,8 @@ export const ResourceApprovalButton = ({
     const res = await kunFetchPut<KunResponse<{}>>(
       '/admin/resource-apply/decline',
       {
+        expectedPatchId: resource.patchId,
+        expectedUpdatedAt: resource.updated,
         resourceId: resource.id,
         reason
       }

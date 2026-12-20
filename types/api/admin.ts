@@ -92,6 +92,62 @@ export interface AdminGalgame {
   created: Date | string
 }
 
+export interface AdminPatchLookupItem {
+  id: number
+  uniqueId: string
+  name: string
+  banner: string
+  contentLimit: string
+  released: string
+  resourceCount: number
+  matchedAlias: string | null
+}
+
+export interface AdminPatchLookupResponse {
+  items: AdminPatchLookupItem[]
+  parsedKind: string
+  hint?: string | null
+}
+
+export interface AdminResourceMovePreflightResponse {
+  resource: {
+    id: number
+    name: string
+    section: string
+    status: number
+    updatedAt: string
+    patchId: number
+    patchUniqueId: string
+    patchName: string
+    patchContentLimit: string
+    publisherLeftAt: string | null
+  }
+  unresolvedWrongPatchCases: Array<{
+    id: number
+    revision: number
+    status: string
+    created: string
+  }>
+  linkedHelpPostCount: number
+}
+
+export interface AdminResourceMoveResult {
+  resourceId: number
+  status: 'moved' | 'failed' | 'skipped' | 'not_started'
+  message: string
+  skippedLinkContexts?: number
+}
+
+export interface AdminResourceMoveCacheResult {
+  cacheRefreshed: boolean
+  cacheReplayToken: string | null
+}
+
+export interface AdminResourceMoveResponse
+  extends AdminResourceMoveCacheResult {
+  results: AdminResourceMoveResult[]
+}
+
 export interface AdminResourceLinkTimes {
   attachedAt: string | null
   contentChangedAt: string | null
@@ -99,6 +155,7 @@ export interface AdminResourceLinkTimes {
 }
 
 export interface AdminResource extends PatchResource {
+  patchContentLimit?: string
   patchName: string
   baseLinks?: import('./linkHealth').LinkVersionBase[]
 }

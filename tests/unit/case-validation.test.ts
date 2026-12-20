@@ -63,7 +63,7 @@ describe('case validation', () => {
     for (const value of CASE_RESOURCE_ACTIONS) {
       expect(
         adminCaseResourceBodySchema.safeParse({ action: value }).success
-      ).toBe(true)
+      ).toBe(value !== 'move')
     }
     for (const value of CASE_CONTENT_ACTIONS) {
       expect(

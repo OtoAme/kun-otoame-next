@@ -226,6 +226,19 @@ describe('dashboard inbox request and selection state', () => {
     expect(current.truncated?.submission).toBe(true)
   })
 
+  it('rechecks the active resource search when a stale review is refreshed', async () => {
+    await navigate('kinds=resource-apply&search=Moon')
+    await respond(listRequests()[0], queue([]))
+    let refresh!: Promise<void>
+    await act(async () => {
+      refresh = current.onStateChanged('resource-apply:1')
+    })
+    await respond(itemRequests()[0], { state: 'missing', item: null })
+    await refresh
+    expect(listRequests()).toHaveLength(2)
+    expect(listRequests()[1].query.search).toBe('Moon')
+  })
+
   it('keeps B selected when an older A detail request completes afterwards', async () => {
     await navigate('kinds=submission&kind=submission&id=1')
     await respond(listRequests()[0], queue([submission(1), submission(2)]))

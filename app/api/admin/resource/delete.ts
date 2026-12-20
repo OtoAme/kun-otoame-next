@@ -1,3 +1,4 @@
+import { lockResourceForLinkChanges } from '~/app/api/patch/resource/maintenance/service'
 import { closeLinkCases } from '~/app/api/case/linkHealth'
 import {
   lockResourceForMutation,
@@ -38,6 +39,7 @@ export const deleteResource = async (
       const handedOver = Boolean(
         await readPublisherLeftAt(tx, patchResource.id)
       )
+      await lockResourceForLinkChanges(tx, patchResource)
       await closeLinkCases(tx, {
         resourceIds: [patchResource.id],
         resolution: 'link_removed',

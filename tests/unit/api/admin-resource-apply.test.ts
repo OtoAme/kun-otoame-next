@@ -18,6 +18,7 @@ const prismaMocks = vi.hoisted(() => {
       updateMany: vi.fn(),
       deleteMany: vi.fn()
     },
+    user: { findUnique: vi.fn() },
     admin_log: { create: vi.fn() },
     user_message: { create: vi.fn() }
   }
@@ -54,7 +55,19 @@ import { ADMIN_LOG_TYPE_MAP } from '~/constants/admin'
 
 const tx = prismaMocks._tx
 const stateChangedMessage = '当前资源状态无需审核'
+const snapshot = {
+  resourceId: 10,
+  expectedPatchId: 20,
+  expectedUpdatedAt: '2026-01-01T00:00:00.000Z'
+}
+const claimedRow = {
+  id: 10,
+  status: 2,
+  patch_id: 20,
+  updated: new Date(snapshot.expectedUpdatedAt)
+}
 const pendingResource = {
+  updated: claimedRow.updated,
   id: 10,
   status: 2,
   section: 'galgame',
@@ -74,9 +87,12 @@ const pendingResource = {
 const actions = [
   {
     name: 'approve',
-    run: () => approvePatchResource({ resourceId: 10 }, 3),
+    run: () => approvePatchResource(snapshot, 3),
     claim: tx.patch_resource.updateMany,
-    claimArgs: { where: { id: 10, status: 2 }, data: { status: { set: 0 } } },
+    claimArgs: {
+      where: claimedRow,
+      data: { status: 0, updated: expect.any(Date) }
+    },
     logType: 'resource_apply_approve',
     message: {
       content: '你上传的游戏资源「分享的游戏」已通过审核，感谢你的分享！',
@@ -85,9 +101,9 @@ const actions = [
   },
   {
     name: 'decline',
-    run: () => declinePatchResource({ resourceId: 10, reason: '链接无效' }, 3),
+    run: () => declinePatchResource({ ...snapshot, reason: '链接无效' }, 3),
     claim: tx.patch_resource.deleteMany,
-    claimArgs: { where: { id: 10, status: 2 } },
+    claimArgs: { where: claimedRow },
     logType: 'resource_apply_decline',
     message: {
       content: '你上传的游戏资源「分享的游戏」未通过审核，原因：链接无效',
@@ -100,7 +116,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   prismaMocks.$transaction.mockImplementation((fn) => fn(tx))
   prismaMocks.patch_resource.findUnique.mockResolvedValue(pendingResource)
-  prismaMocks.user.findUnique.mockResolvedValue({ id: 3, name: '管理员' })
+  tx.user.findUnique.mockResolvedValue({ id: 3, name: '管理员' })
   tx.$queryRaw.mockResolvedValue([{ id: 10 }])
   tx.patch_resource.findUnique.mockResolvedValue(pendingResource)
   tx.patch_resource.updateMany.mockResolvedValue({ count: 1 })
@@ -118,6 +134,21 @@ const expectNoEffects = () => {
 }
 
 describe.each(actions)('$name pending resource', (action) => {
+  it.each([{ patch_id: 21 }, { updated: new Date(0) }])(
+    'rejects a stale review after %j',
+    async (change) => {
+      tx.patch_resource.findUnique.mockResolvedValue({
+        ...pendingResource,
+        ...change
+      })
+      expect(await action.run()).toBe(
+        '该资源信息或所属条目已变更，请刷新后重新审核'
+      )
+      expect(action.claim).not.toHaveBeenCalled()
+      expect(closeLinkCasesMock).not.toHaveBeenCalled()
+      expectNoEffects()
+    }
+  )
   it('claims only a pending resource and records one transactional notification and review log', async () => {
     expect(await action.run()).toEqual({})
     if (action.name === 'approve')
@@ -170,12 +201,12 @@ describe.each(actions)('$name pending resource', (action) => {
     expect(helperMocks.deletePatchResourceLink).not.toHaveBeenCalled()
   })
 
-  it('returns the existing missing-resource error without entering a transaction', async () => {
-    prismaMocks.patch_resource.findUnique.mockResolvedValue(null)
+  it('checks existence inside the transaction', async () => {
+    tx.patch_resource.findUnique.mockResolvedValue(null)
 
     expect(await action.run()).toBe('该资源不存在')
 
-    expect(prismaMocks.$transaction).not.toHaveBeenCalled()
+    expect(prismaMocks.$transaction).toHaveBeenCalledOnce()
     expectNoEffects()
   })
 })

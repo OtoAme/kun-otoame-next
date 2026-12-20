@@ -1,3 +1,4 @@
+import { LINK_HEALTH_ERRORS } from '~/constants/linkHealth'
 import { NextRequest } from 'next/server'
 import { kunParsePostBody } from '~/app/api/utils/parseQuery'
 import { verifyHeaderCookie } from '~/middleware/_verifyHeaderCookie'
@@ -24,7 +25,13 @@ export const POST = async (
   if (id === null) return inboxJson('问题 ID 格式不正确')
   const body = await kunParsePostBody(req, adminCaseResourceBodySchema)
   if (typeof body === 'string') return inboxJson(body)
+  const result = await handleCaseResource(
+    { caseId: id, ...body },
+    payload.uid,
+    payload.role
+  )
   return inboxJson(
-    await handleCaseResource({ caseId: id, ...body }, payload.uid, payload.role)
+    result,
+    result === LINK_HEALTH_ERRORS.resource_busy.message ? 503 : 200
   )
 }

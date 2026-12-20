@@ -20,7 +20,7 @@ import {
   deletePatchResourceLink,
   updatePatchAttributes
 } from './_helper'
-import { lockLinkMaintenance } from './maintenance/service'
+import { lockResourceForLinkChanges } from './maintenance/service'
 import {
   HANDOVER_MESSAGES,
   ResourceMutationError,
@@ -161,10 +161,7 @@ export const deleteResource = async (
           ? await queueRemovedLinks(tx, patchResource.id, removed)
           : { jobIds: [] as number[] }
         if (removed.length) {
-          await lockLinkMaintenance(
-            tx,
-            removed.map((link) => link.id)
-          )
+          await lockResourceForLinkChanges(tx, patchResource)
           for (const link of removed) {
             await tx.patch_resource_link_history.create({
               data: {
@@ -237,6 +234,7 @@ export const deleteResource = async (
         )
       }
       const now = new Date()
+      await lockResourceForLinkChanges(tx, patchResource)
       await closeLinkCases(tx, {
         resourceIds: [patchResource.id],
         resolution: 'link_removed',

@@ -151,6 +151,7 @@ export const getPatchResourceApply = async (
       status: resource.status,
       userId: resource.user_id,
       patchId: resource.patch_id,
+      updated: resource.updated.toISOString(),
       created: String(resource.created),
       user: {
         id: resource.user.id,

@@ -31,6 +31,15 @@ import {
   IssueImageField,
   imagePasteHandler
 } from '~/components/dashboard/issue/IssueImageField'
+import toast from 'react-hot-toast'
+import {
+  MoveRatingConfirmation,
+  PatchLookupSummary
+} from '~/components/dashboard/resource/AdminPatchLookupPicker'
+import type {
+  AdminPatchLookupItem,
+  AdminPatchLookupResponse
+} from '~/types/api/admin'
 import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import {
   CASE_CONTENT_MAX_LENGTH,
@@ -130,7 +139,13 @@ export function DashboardCaseDetail({
   const [resolution, setResolution] = useState<CaseResolution | ''>('')
   const [actionContent, setActionContent] = useState('')
   const [moveTargetPatchId, setMoveTargetPatchId] = useState('')
-  const [moveTargetName, setMoveTargetName] = useState('')
+  const [moveTarget, setMoveTarget] = useState<AdminPatchLookupItem | null>(
+    null
+  )
+  const moveRating = moveTarget?.contentLimit ?? ''
+  const [crossRatingConfirmed, setCrossRatingConfirmed] = useState(false)
+  const crossRating =
+    detail?.target.resource?.patch?.contentLimit !== moveRating
   const [handledUserConfirmed, setHandledUserConfirmed] = useState(false)
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null)
   // 退出动画期间保留呈现动作，不参与写入条件
@@ -190,7 +205,7 @@ export function DashboardCaseDetail({
     setResolution('')
     setActionContent('')
     setMoveTargetPatchId('')
-    setMoveTargetName('')
+    setMoveTarget(null)
     setHandledUserConfirmed(false)
     setPendingAction(null)
     setDisplayAction(null)
@@ -242,7 +257,10 @@ export function DashboardCaseDetail({
   const isUserTargetHandled =
     detail?.targetType === 'user' && resolution === 'handled'
 
-  const openConfirm = (action: PendingAction, trigger: HTMLButtonElement) => {
+  const openConfirm = async (
+    action: PendingAction,
+    trigger: HTMLButtonElement
+  ) => {
     if (lockRef.current || pendingAction !== null) return
     setActionError('')
 
@@ -288,6 +306,47 @@ export function DashboardCaseDetail({
         setActionError('目标条目与当前条目相同')
         return
       }
+      const source = detail?.target.resource
+      if (
+        !source?.updatedAt ||
+        source.patch?.contentLimit === undefined ||
+        detail?.revision === undefined
+      ) {
+        setActionError('资源信息不完整，请刷新重新确认')
+        return
+      }
+      setCrossRatingConfirmed(false)
+      if (moveTarget?.id !== targetId) {
+        const generation = generationRef.current
+        lockRef.current = true
+        setWorking(true)
+        try {
+          const lookup = await kunFetchGet<AdminPatchLookupResponse | string>(
+            '/admin/patch/lookup',
+            { q: `#${targetId}` }
+          )
+          if (!mountedRef.current || generationRef.current !== generation)
+            return
+          const target =
+            typeof lookup === 'string'
+              ? undefined
+              : lookup.items.find((item) => item.id === targetId)
+          if (!target) {
+            setActionError(
+              typeof lookup === 'string' ? lookup : '目标条目不存在或不可用'
+            )
+            return
+          }
+          setMoveTarget(target)
+        } catch {
+          if (mountedRef.current && generationRef.current === generation)
+            setActionError('目标条目读取失败，请重试')
+          return
+        } finally {
+          lockRef.current = false
+          if (mountedRef.current) setWorking(false)
+        }
+      }
     }
     // 目标已不存在时处置动作同样以结案收尾，服务端要求附上非空说明（D37）
     if (action.type === 'content') {
@@ -307,6 +366,12 @@ export function DashboardCaseDetail({
 
   const runAction = async (action: PendingAction) => {
     if (lockRef.current) return
+    if (
+      action.type === 'resource' &&
+      action.action === 'move' &&
+      (!moveTarget || (crossRating && !crossRatingConfirmed))
+    )
+      return
     lockRef.current = true
     setWorking(true)
     setActionError('')
@@ -342,16 +407,34 @@ export function DashboardCaseDetail({
           }
         )
       } else if (action.type === 'resource') {
-        res = await kunFetchPost<CaseResourceActionResponse | string>(
-          `/admin/case/${caseId}/resource`,
-          {
-            action: action.action,
-            ...(action.action === 'move'
-              ? { targetPatchId: Number(moveTargetPatchId) }
-              : {}),
-            ...(actionContent.trim() ? { content: actionContent.trim() } : {})
-          }
-        )
+        const resourceResult = await kunFetchPost<
+          CaseResourceActionResponse | string
+        >(`/admin/case/${caseId}/resource`, {
+          action: action.action,
+          ...(action.action === 'move'
+            ? {
+                targetPatchId: Number(moveTargetPatchId),
+                resourceId: detail?.target.resource?.id,
+                expectedRevision: detail?.revision,
+                expectedStatus: detail?.target.resource?.status,
+                expectedUpdatedAt: detail?.target.resource?.updatedAt,
+                expectedFromPatchId: detail?.target.resource?.patchId,
+                expectedFromContentLimit:
+                  detail?.target.resource?.patch?.contentLimit,
+                expectedTargetContentLimit: moveRating,
+                crossRatingConfirmed
+              }
+            : {}),
+          ...(actionContent.trim() ? { content: actionContent.trim() } : {})
+        })
+        if (
+          action.action === 'move' &&
+          typeof resourceResult !== 'string' &&
+          resourceResult.cacheRefreshed === false
+        ) {
+          toast('资源已移动并结案，公开缓存尚未全部确认刷新，请稍后核对条目。')
+        }
+        res = resourceResult
       } else if (action.type === 'hide-message') {
         res = await kunFetchPost<AdminCaseMessageHideResponse | string>(
           `/admin/case/${caseId}/message-hide`,
@@ -370,6 +453,8 @@ export function DashboardCaseDetail({
       if (typeof res === 'string') {
         // 业务失败（含条件更新冲突）保留输入与确认框；详情原地重读以呈现最新状态，
         // 列表由调用方刷新
+        if (action.type === 'resource' && action.action === 'move')
+          setPendingAction(null)
         setActionError(res || '操作失败，请稍后重试')
         onStateChanged?.()
         void load()
@@ -390,7 +475,7 @@ export function DashboardCaseDetail({
       setActionContent('')
       setResolution('')
       setMoveTargetPatchId('')
-      setMoveTargetName('')
+      setMoveTarget(null)
       setHandledUserConfirmed(false)
     }
     if (terminal) {
@@ -1008,11 +1093,19 @@ export function DashboardCaseDetail({
               {canMoveExistingResource ? (
                 <div className="space-y-3">
                   <CaseMovePatchSearch
+                    key={caseId}
+                    selected={moveTarget}
+                    onClear={() => {
+                      setMoveTarget(null)
+                      setMoveTargetPatchId('')
+                      setCrossRatingConfirmed(false)
+                    }}
+                    onSearchChange={() => setMoveTargetPatchId('')}
                     disabled={working}
                     excludePatchId={detail.target.resource?.patchId}
                     onPick={(patch) => {
                       setMoveTargetPatchId(String(patch.id))
-                      setMoveTargetName(patch.name)
+                      setMoveTarget(patch)
                     }}
                   />
                   <div className="flex flex-wrap items-end gap-2">
@@ -1030,7 +1123,7 @@ export function DashboardCaseDetail({
                         value={moveTargetPatchId}
                         onChange={(event) => {
                           setMoveTargetPatchId(event.target.value)
-                          setMoveTargetName('')
+                          setMoveTarget(null)
                         }}
                         disabled={working}
                         placeholder="目标条目 ID"
@@ -1051,11 +1144,6 @@ export function DashboardCaseDetail({
                       移动并结案
                     </Button>
                   </div>
-                  {moveTargetName ? (
-                    <p className="text-xs text-muted-foreground">
-                      已选择：{moveTargetName}（条目 #{moveTargetPatchId}）
-                    </p>
-                  ) : null}
                 </div>
               ) : null}
 
@@ -1138,11 +1226,21 @@ export function DashboardCaseDetail({
           displayAction.action === 'move' ? (
             <div className="space-y-1 text-sm">
               <p className="text-muted-foreground">移动到</p>
-              <p className="break-words">
-                {moveTargetName
-                  ? `${moveTargetName}（条目 #${moveTargetPatchId}）`
-                  : `条目 #${moveTargetPatchId}`}
-              </p>
+              {moveTarget && (
+                <PatchLookupSummary key={moveTarget.id} patch={moveTarget} />
+              )}
+              {crossRating && (
+                <MoveRatingConfirmation
+                  id="case-cross-rating"
+                  targetRating={moveRating}
+                  fromAdult={
+                    detail.target.resource?.patch?.contentLimit === 'nsfw'
+                  }
+                  checked={crossRatingConfirmed}
+                  disabled={working}
+                  onChange={setCrossRatingConfirmed}
+                />
+              )}
             </div>
           ) : null}
           {dialogNote ? (
@@ -1169,13 +1267,24 @@ export function DashboardCaseDetail({
                   ? 'destructive'
                   : 'default'
               }
-              disabled={working}
+              disabled={
+                working ||
+                (pendingAction?.type === 'resource' &&
+                  pendingAction.action === 'move' &&
+                  crossRating &&
+                  !crossRatingConfirmed)
+              }
               onClick={() => {
                 // 唯一写入口：仅确认按钮调用写函数（内部仍含 ref 锁）
                 if (pendingAction !== null) void runAction(pendingAction)
               }}
             >
-              {working ? '处理中…' : '确认'}
+              {working
+                ? '处理中…'
+                : displayAction?.type === 'resource' &&
+                    displayAction.action === 'move'
+                  ? '确认移动并结案'
+                  : '确认'}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

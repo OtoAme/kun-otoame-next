@@ -247,6 +247,7 @@ const SYSTEM_EVENT_FALLBACK: Record<CaseMessageEvent, string> = {
   hidden: '资源已被隐藏',
   restored: '资源已恢复',
   moved: '资源已移动至正确条目',
+  resource_moved: '资源所属条目已变更',
   withdrawn: '开启者已撤回自己的报告',
   confirmed: '报告者已确认处理结果',
   close_proposed: '原发布者提请结案'

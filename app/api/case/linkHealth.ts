@@ -71,7 +71,16 @@ export const lockLinkCaseTarget = async (tx: CaseTx, linkId: number) => {
 
 export const linkContextMatchesTarget = (
   context: LinkCaseContext,
-  link: LinkCaseTargetRow
+  link: Pick<
+    LinkCaseTargetRow,
+    | 'id'
+    | 'version'
+    | 'resource_id'
+    | 'patch_id'
+    | 'health'
+    | 'evidence_round'
+    | 'health_changed_at'
+  >
 ) =>
   context.linkId === link.id &&
   context.linkVersion === link.version &&
@@ -83,12 +92,14 @@ export const linkContextMatchesTarget = (
   context.healthChangedAt === (link.health_changed_at?.toISOString() ?? null)
 
 /** Select a present context first; malformed latest data never falls back. */
-export const readLinkCaseContext = async (
+export const readLatestLinkCaseContext = async (
   tx: Pick<CaseTx, '$queryRaw'>,
   caseId: number
-): Promise<LinkCaseContext | null> => {
-  const rows = await tx.$queryRaw<{ context: Prisma.JsonValue }[]>(Prisma.sql`
-    SELECT payload->'link_health' AS context
+) => {
+  const rows = await tx.$queryRaw<
+    { context: Prisma.JsonValue; created: Date }[]
+  >(Prisma.sql`
+    SELECT created, payload->'link_health' AS context
     FROM ops_case_message
     WHERE case_id=${caseId} AND kind='system' AND payload ? 'link_health'
     ORDER BY created DESC, id DESC
@@ -102,9 +113,15 @@ export const readLinkCaseContext = async (
     console.warn('[LinkHealth] Invalid latest case context')
   }
   return decoded.success && decoded.data.healthChangedAt !== null
-    ? decoded.data
+    ? { context: decoded.data, created: rows[0].created }
     : null
 }
+
+export const readLinkCaseContext = async (
+  tx: Pick<CaseTx, '$queryRaw'>,
+  caseId: number
+): Promise<LinkCaseContext | null> =>
+  (await readLatestLinkCaseContext(tx, caseId))?.context ?? null
 
 /** System facts only. One unresolved key per actual link address version. */
 export const openLinkCaseInternal = async (

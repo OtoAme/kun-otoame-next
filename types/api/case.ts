@@ -30,12 +30,14 @@ export type {
 } from '~/constants/case'
 
 export interface CasePatchSummary {
+  contentLimit?: string
   id: number
   uniqueId: string
   name: string
 }
 
 export interface CaseResourceSummary {
+  updatedAt?: string
   id: number
   name: string
   section: string
@@ -208,6 +210,7 @@ export interface AdminCaseMessageHideResponse {
 }
 
 export interface CaseDetail extends CaseSummary {
+  revision?: number
   /** Safe current-version projection, null for stale/malformed link context. */
   linkHealth?: LinkHealthView | null
   messages: CaseMessage[]
@@ -314,6 +317,8 @@ export interface CaseResourceActionResponse extends CaseActionResponse {
   action: 'hide' | 'restore' | 'move'
   fromPatchId?: number
   toPatchId?: number
+  cacheRefreshed?: boolean
+  cacheReplayToken?: string | null
 }
 
 export interface CaseContentActionResponse extends CaseActionResponse {

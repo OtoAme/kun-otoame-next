@@ -2,6 +2,9 @@ import { Prisma } from '@prisma/client'
 import { LINK_MAINTENANCE_ERRORS as E } from '~/constants/linkMaintenance'
 import {
   HANDOVER_MESSAGES,
+  lockRelatedResourceCases,
+  lockPatchForResourceWrite,
+  type LockedResource,
   ResourceMutationError,
   resourcePostCommit,
   runResourceMutation
@@ -233,6 +236,17 @@ export const lockLinkMaintenance = async (tx: Tx, ids: number[]) => {
   await tx.$queryRaw(Prisma.sql`SELECT e.id FROM patch_resource_link_maintenance_event e JOIN patch_resource_link_maintenance m ON m.id=e.control_id
     WHERE m.link_id IN (${Prisma.join(ids)}) ORDER BY e.id ASC FOR UPDATE OF e`)
 }
+/** Acquire all affected rows before a link closure can advance notification sequences. */
+export const lockResourceForLinkChanges = async (
+  tx: Tx,
+  resource: LockedResource
+) => {
+  const ids = resource.links.map((link) => link.id)
+  await lockLinkMaintenance(tx, ids)
+  await lockRelatedResourceCases(tx, resource.id, ids)
+  await lockPatchForResourceWrite(tx, resource.patch_id)
+}
+
 export const finishLinkMaintenanceForMutation = async (
   tx: Tx,
   input: {

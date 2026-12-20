@@ -1,3 +1,4 @@
+import { MAX_PUBLIC_PATCH_ID } from '~/constants/admin'
 import { z } from 'zod'
 import {
   WORKSPACE_ENTRY_VIEWS,
@@ -84,6 +85,12 @@ const editableLink = patchResourceLinkSchema
 export const workspaceResourceUpdateSchema = patchResourceSchemaBase
   .omit({ patchId: true, links: true })
   .extend({
+    expectedPatchId: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_PUBLIC_PATCH_ID)
+      .optional(),
     baseLinks: z.array(linkVersionBaseSchema).max(10),
     links: z
       .array(z.union([linkVersionBaseSchema, editableLink]))

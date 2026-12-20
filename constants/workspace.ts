@@ -25,6 +25,10 @@ export const WORKSPACE_ERRORS = {
   forbidden: { status: 403, message: '您没有权限操作该资源' },
   resource_readonly: { status: 403, message: '待审核或封禁的资源暂不支持编辑' },
   not_found: { status: 404, message: '资源不存在或不可访问' },
+  resource_moved: {
+    status: 409,
+    message: '资源所属游戏已被调整，请载入最新版本核对'
+  },
   conflict: { status: 409, message: '该资源已被他人修改，请刷新后重试' },
   unavailable: { status: 503, message: '暂时无法完成操作，请稍后重试' }
 } as const

@@ -65,6 +65,7 @@ vi.mock('~/app/api/patch/revalidate', () => ({
   safeRevalidatePath: side.revalidate
 }))
 vi.mock('~/app/api/patch/resource/maintenance/service', () => ({
+  lockResourceForLinkChanges: side.lock,
   lockLinkMaintenance: side.lock
 }))
 vi.mock('~/app/api/patch/resource/maintenance/read', () => ({
@@ -293,27 +294,36 @@ describe('official mirror handover', () => {
   })
 
   it('deletes and reverses points when an omitted action has no staff backup', async () => {
-    resource.links = resource.links.filter((link) => link.storage !== 'touchgal')
+    resource.links = resource.links.filter(
+      (link) => link.storage !== 'touchgal'
+    )
     const result = await deleteResource({ resourceId: 10 }, 7, 2)
-    expect(result).toMatchObject({ action: 'deleted', moemoepointBalance: balance })
+    expect(result).toMatchObject({
+      action: 'deleted',
+      moemoepointBalance: balance
+    })
     expect(side.reverse).toHaveBeenCalledTimes(1)
     expect(side.balance).not.toHaveBeenCalled()
     expect(side.queue).not.toHaveBeenCalled()
     expect(side.process).not.toHaveBeenCalled()
     expect(side.object).toHaveBeenCalledWith(s3Key)
-    expect(events.indexOf('legacy-object')).toBeGreaterThan(events.indexOf('commit'))
+    expect(events.indexOf('legacy-object')).toBeGreaterThan(
+      events.indexOf('commit')
+    )
   })
 
   it('rejects an explicit delete when a staff backup is present', async () => {
-    expect(await deleteResource({ resourceId: 10, action: 'delete' }, 7, 2)).toBe(
-      HANDOVER_MESSAGES.backupChanged
-    )
+    expect(
+      await deleteResource({ resourceId: 10, action: 'delete' }, 7, 2)
+    ).toBe(HANDOVER_MESSAGES.backupChanged)
     expect(side.queue).not.toHaveBeenCalled()
     expect(db.patch_resource.delete).not.toHaveBeenCalled()
   })
 
   it('rejects handover when the locked card has no staff backup', async () => {
-    resource.links = resource.links.filter((link) => link.storage !== 'touchgal')
+    resource.links = resource.links.filter(
+      (link) => link.storage !== 'touchgal'
+    )
     expect(
       await deleteResource({ resourceId: 10, action: 'handover' }, 7, 2)
     ).toBe(HANDOVER_MESSAGES.backupMissing)
@@ -323,7 +333,11 @@ describe('official mirror handover', () => {
   })
 
   it('hands the card over inside one transaction and cleans files only after commit', async () => {
-    const result = await deleteResource({ resourceId: 10, action: 'handover' }, 7, 2)
+    const result = await deleteResource(
+      { resourceId: 10, action: 'handover' },
+      7,
+      2
+    )
     expect(result).toEqual({
       action: 'handed_over',
       balanceUserId: 7,
@@ -348,7 +362,7 @@ describe('official mirror handover', () => {
       db,
       expect.objectContaining({ ids: [41] })
     )
-    expect(side.lock).toHaveBeenCalledWith(db, [2, 3])
+    expect(side.lock).toHaveBeenCalledWith(db, resource)
     expect(db.patch_resource_link_history.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ link_id: 2, reason: 'remove' })
@@ -379,7 +393,9 @@ describe('official mirror handover', () => {
     expect(log.type).toBe('resource_handover')
     expect(log.user_id).toBe(7)
     expect(log.content).toContain('晚于备份时间的外部链接 1 条')
-    expect(log.content).toContain(`链接 3 变动时间 ${userChangedAt.toISOString()}`)
+    expect(log.content).toContain(
+      `链接 3 变动时间 ${userChangedAt.toISOString()}`
+    )
     expect(log.content).toContain(`备份时间 ${backupAt.toISOString()}`)
     expect(log.content).not.toContain(userUrl)
     expect(log.content).not.toContain(s3Key)
@@ -398,7 +414,9 @@ describe('official mirror handover', () => {
   })
 
   it('does not queue when the only remaining link is the staff backup', async () => {
-    resource.links = resource.links.filter((link) => link.storage === 'touchgal')
+    resource.links = resource.links.filter(
+      (link) => link.storage === 'touchgal'
+    )
     await deleteResource({ resourceId: 10, action: 'handover' }, 7, 2)
     expect(side.queue).not.toHaveBeenCalled()
     expect(side.process).not.toHaveBeenCalled()
@@ -409,7 +427,11 @@ describe('official mirror handover', () => {
 
   it('repeats a completed handover without another cleanup or ledger', async () => {
     leftAt = new Date('2026-10-01T00:00:00.000Z')
-    const result = await deleteResource({ resourceId: 10, action: 'handover' }, 7, 2)
+    const result = await deleteResource(
+      { resourceId: 10, action: 'handover' },
+      7,
+      2
+    )
     expect(result).toMatchObject({
       action: 'handed_over',
       moemoepointBalance: balance
@@ -479,7 +501,9 @@ describe('official mirror handover', () => {
     expect(side.balance).toHaveBeenCalled()
     expect(side.queue).not.toHaveBeenCalled()
     expect(events.indexOf('left-snapshot')).toBeGreaterThanOrEqual(0)
-    expect(events.indexOf('left-snapshot')).toBeLessThan(events.indexOf('delete'))
+    expect(events.indexOf('left-snapshot')).toBeLessThan(
+      events.indexOf('delete')
+    )
     expect(db.admin_log.create).toHaveBeenCalledTimes(1)
     expect(db.admin_log.create.mock.calls[0][0].data).toMatchObject({
       type: 'delete',
@@ -500,9 +524,9 @@ describe('official mirror handover', () => {
 
   it('blocks the original author from deleting after handover', async () => {
     leftAt = new Date('2026-10-01T00:00:00.000Z')
-    expect(await deleteResource({ resourceId: 10, action: 'delete' }, 7, 2)).toBe(
-      HANDOVER_MESSAGES.deleteClosed
-    )
+    expect(
+      await deleteResource({ resourceId: 10, action: 'delete' }, 7, 2)
+    ).toBe(HANDOVER_MESSAGES.deleteClosed)
     expect(side.reverse).not.toHaveBeenCalled()
     expect(db.patch_resource.delete).not.toHaveBeenCalled()
   })
@@ -517,7 +541,9 @@ describe('official mirror handover', () => {
       '已交接，保留原发布奖励'
     )
     expect(events.indexOf('left-snapshot')).toBeGreaterThanOrEqual(0)
-    expect(events.indexOf('left-snapshot')).toBeLessThan(events.indexOf('delete'))
+    expect(events.indexOf('left-snapshot')).toBeLessThan(
+      events.indexOf('delete')
+    )
     expect(events.filter((event) => event === 'left-snapshot')).toHaveLength(1)
   })
 
@@ -686,7 +712,9 @@ describe('official mirror handover', () => {
       handedOver: true,
       moemoepointBalance: balance
     })
-    resource.links = resource.links.filter((link) => link.storage !== 'touchgal')
+    resource.links = resource.links.filter(
+      (link) => link.storage !== 'touchgal'
+    )
     const deleted = await deleteWorkspaceResource(10, author, 'delete')
     expect(deleted).toEqual({
       deleted: true,

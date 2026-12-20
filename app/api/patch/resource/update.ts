@@ -19,7 +19,7 @@ import {
 } from './_helper'
 import { parseResourceLink } from '~/utils/resourceLink'
 import { checkRelinkedResource } from './link-check/service'
-import { lockLinkMaintenance } from './maintenance/service'
+import { lockResourceForLinkChanges } from './maintenance/service'
 import {
   getLinkDisputeSources,
   projectLinkHealth
@@ -240,6 +240,15 @@ const savePatchResource = async (
     if (resource.user_id !== uid)
       throw new ResourceMutationError(WORKSPACE_ERRORS.forbidden.message, 403)
     const workspace = parsed.data as WorkspaceResourceUpdateInput
+    if (
+      workspace.expectedPatchId !== undefined &&
+      workspace.expectedPatchId !== resource.patch_id
+    ) {
+      throw new ResourceMutationError(
+        WORKSPACE_ERRORS.resource_moved.message,
+        WORKSPACE_ERRORS.resource_moved.status
+      )
+    }
     return {
       ...workspace,
       resourceId,
@@ -325,10 +334,7 @@ const savePatchResource = async (
           .filter((link) => link.storage === 's3')
           .map((link) => link.content)
       )
-      await lockLinkMaintenance(
-        tx,
-        before.links.map((link) => link.id)
-      )
+      await lockResourceForLinkChanges(tx, before)
       const notificationBatch = new Set<number>()
       // All locks are already held in ID order before taking any case lock.
       if (removed.length) {

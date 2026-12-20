@@ -12,7 +12,9 @@ const mocks = vi.hoisted(() => ({
   onStateChanged: vi.fn()
 }))
 
-vi.mock('~/components/message/NotificationTargetReady', () => ({ NotificationTargetReady: () => null }))
+vi.mock('~/components/message/NotificationTargetReady', () => ({
+  NotificationTargetReady: () => null
+}))
 vi.mock('~/utils/kunFetch', () => ({
   kunFetchGet: mocks.kunFetchGet,
   kunFetchPost: mocks.kunFetchPost,
@@ -956,7 +958,14 @@ describe('dashboard case detail', () => {
         allowedResolutions: []
       }
     })
-    mocks.kunFetchGet.mockResolvedValue(detailResponse(detail))
+    detail.revision = 1
+    detail.target.resource!.updatedAt = '2026-09-01T00:00:00Z'
+    detail.target.resource!.patch!.contentLimit = 'sfw'
+    mocks.kunFetchGet.mockImplementation(async (url: string) =>
+      url === '/admin/patch/lookup'
+        ? { items: [{ id: 123, name: '条目B', contentLimit: 'sfw' }] }
+        : detailResponse(detail)
+    )
     mocks.kunFetchPost.mockResolvedValue({
       case: detail,
       changed: true,
@@ -990,12 +999,20 @@ describe('dashboard case detail', () => {
     })
     expect(container.querySelector('[role="alertdialog"]')).not.toBeNull()
     await act(async () => {
-      findButton(container, '确认')!.click()
+      findButton(container, '确认移动并结案')!.click()
     })
     await flush()
     expect(mocks.kunFetchPost).toHaveBeenCalledWith('/admin/case/9/resource', {
       action: 'move',
-      targetPatchId: 123
+      targetPatchId: 123,
+      resourceId: 7,
+      expectedFromPatchId: 3,
+      expectedStatus: 0,
+      expectedUpdatedAt: '2026-09-01T00:00:00Z',
+      expectedFromContentLimit: 'sfw',
+      expectedTargetContentLimit: 'sfw',
+      expectedRevision: 1,
+      crossRatingConfirmed: false
     })
   })
 
@@ -1489,8 +1506,8 @@ describe('dashboard case detail', () => {
     'shows %s search failures instead of an empty result',
     async (failure) => {
       if (failure === 'business')
-        mocks.kunFetchPost.mockResolvedValue('搜索过于频繁，请稍后重试')
-      else mocks.kunFetchPost.mockRejectedValue(new Error('offline'))
+        mocks.kunFetchGet.mockResolvedValue('搜索过于频繁，请稍后重试')
+      else mocks.kunFetchGet.mockRejectedValue(new Error('offline'))
       const container = await mount(<CaseMovePatchSearch onPick={vi.fn()} />)
       await setInput(
         container.querySelector<HTMLInputElement>('input')!,
@@ -1510,9 +1527,9 @@ describe('dashboard case detail', () => {
 
   it('clears obsolete move candidates and ignores an older search response', async () => {
     let resolveOld!: (value: unknown) => void
-    mocks.kunFetchPost
+    mocks.kunFetchGet
       .mockResolvedValueOnce({
-        galgames: [{ id: 11, name: '旧候选', uniqueId: 'old' }],
+        items: [{ id: 11, name: '旧候选', uniqueId: 'old' }],
         total: 1
       })
       .mockImplementationOnce(
@@ -1522,7 +1539,7 @@ describe('dashboard case detail', () => {
           })
       )
       .mockResolvedValueOnce({
-        galgames: [{ id: 13, name: '新候选', uniqueId: 'new' }],
+        items: [{ id: 13, name: '新候选', uniqueId: 'new' }],
         total: 1
       })
     const container = await mount(<CaseMovePatchSearch onPick={vi.fn()} />)
@@ -1544,7 +1561,7 @@ describe('dashboard case detail', () => {
     await finishSearch()
     await act(async () => {
       resolveOld({
-        galgames: [{ id: 12, name: '过期候选', uniqueId: 'stale' }],
+        items: [{ id: 12, name: '过期候选', uniqueId: 'stale' }],
         total: 1
       })
     })
@@ -1574,18 +1591,36 @@ describe('dashboard case detail', () => {
       },
       capabilities: capabilities({ canMoveResource: true })
     })
-    mocks.kunFetchGet.mockResolvedValue(detailResponse(detail))
-    mocks.kunFetchPost.mockImplementation(async (url: string) =>
-      url === '/search'
+    detail.revision = 1
+    detail.target.resource!.updatedAt = '2026-09-01T00:00:00Z'
+    detail.target.resource!.patch!.contentLimit = 'sfw'
+    mocks.kunFetchGet.mockImplementation(async (url: string) =>
+      url === '/admin/patch/lookup'
         ? {
-            galgames: [
-              { id: 3, uniqueId: 'abc', name: '条目A' },
-              { id: 123, uniqueId: 'def', name: '条目B' }
-            ],
-            total: 2
+            items: [
+              {
+                id: 3,
+                name: '条目A',
+                uniqueId: 'Game0003',
+                contentLimit: 'sfw'
+              },
+              {
+                id: 123,
+                name: '条目B',
+                uniqueId: 'Game0123',
+                contentLimit: 'nsfw',
+                released: '2026-01-02',
+                resourceCount: 8
+              }
+            ]
           }
-        : { case: detail, changed: true, action: 'move' }
+        : detailResponse(detail)
     )
+    mocks.kunFetchPost.mockResolvedValue({
+      case: detail,
+      changed: true,
+      action: 'move'
+    })
     const container = await mount(<DashboardCaseDetail caseId={9} />)
     await flush()
 
@@ -1597,15 +1632,11 @@ describe('dashboard case detail', () => {
       await new Promise((resolve) => setTimeout(resolve, 350))
     })
     await flush()
-    expect(mocks.kunFetchPost).toHaveBeenCalledWith(
-      '/search',
-      expect.objectContaining({
-        limit: 8,
-        queryString: JSON.stringify([
-          { type: 'keyword', mode: 'include', name: '条目' }
-        ])
-      })
-    )
+    expect(mocks.kunFetchGet).toHaveBeenCalledWith('/admin/patch/lookup', {
+      q: '条目',
+      limit: 8,
+      excludePatchId: 3
+    })
     // 资源当前所在的条目不作为候选
     const results = container.querySelector<HTMLElement>(
       'ul[aria-label="搜索结果"]'
@@ -1617,19 +1648,45 @@ describe('dashboard case detail', () => {
     expect(
       container.querySelector<HTMLInputElement>('input#case-move-target')!.value
     ).toBe('123')
-    expect(container.textContent).toContain('已选择：条目B（条目 #123）')
+    expect(container.textContent).toContain('已选目标条目')
 
     await act(async () => {
       findButton(container, '移动并结案')!.click()
     })
-    expect(dialog(container)!.textContent).toContain('条目B（条目 #123）')
+    expect(dialog(container)!.textContent).toContain('条目B')
+    expect(dialog(container)!.textContent).toContain('Game0123')
+    expect(dialog(container)!.textContent).toContain('全年龄 → 成人向')
+    expect(
+      mocks.kunFetchGet.mock.calls.filter(
+        ([url]) => url === '/admin/patch/lookup'
+      )
+    ).toHaveLength(1)
+    expect(findButton(dialog(container)!, '确认移动并结案')!.disabled).toBe(
+      true
+    )
+    await act(async () =>
+      dialog(container)!
+        .querySelector<HTMLInputElement>('#case-cross-rating')!
+        .click()
+    )
     await act(async () => {
-      findButton(dialog(container)!, '确认')!.click()
+      findButton(dialog(container)!, '确认移动并结案')!.click()
     })
     await flush()
     expect(mocks.kunFetchPost).toHaveBeenLastCalledWith(
       '/admin/case/9/resource',
-      { action: 'move', targetPatchId: 123 }
+      {
+        action: 'move',
+        targetPatchId: 123,
+        resourceId: 7,
+        expectedFromPatchId: 3,
+        expectedStatus: 0,
+        expectedUpdatedAt: '2026-09-01T00:00:00Z',
+        expectedFromContentLimit: 'sfw',
+        expectedTargetContentLimit: 'nsfw',
+        expectedRevision: 1,
+        crossRatingConfirmed: true
+      }
     )
   })
 
@@ -1804,8 +1861,8 @@ describe('dashboard case detail', () => {
   })
 
   it('does not search again for a trailing space (item 16)', async () => {
-    mocks.kunFetchPost.mockResolvedValue({
-      galgames: [{ id: 11, name: '条目B', uniqueId: 'b' }],
+    mocks.kunFetchGet.mockResolvedValue({
+      items: [{ id: 11, name: '条目B', uniqueId: 'b' }],
       total: 1
     })
     const container = await mount(<CaseMovePatchSearch onPick={vi.fn()} />)
@@ -1821,7 +1878,7 @@ describe('dashboard case detail', () => {
     await settle()
     await setInput(input, '条目 ')
     await settle()
-    expect(mocks.kunFetchPost).toHaveBeenCalledTimes(1)
+    expect(mocks.kunFetchGet).toHaveBeenCalledTimes(1)
     expect(container.textContent).toContain('条目B')
   })
 

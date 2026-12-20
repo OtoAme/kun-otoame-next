@@ -3,7 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { ExternalLink, Loader2, Pencil, Trash2, X } from 'lucide-react'
+import {
+  ArrowRightLeft,
+  ExternalLink,
+  Loader2,
+  Pencil,
+  Trash2,
+  X
+} from 'lucide-react'
 
 import { describePostSaveNotice } from '~/components/dashboard/inbox/ResourceEditForm'
 import {
@@ -43,11 +50,18 @@ import {
   SUPPORTED_TYPE_MAP
 } from '~/constants/resource'
 import { cn } from '~/lib/dashboard/utils'
-import { kunFetchDelete } from '~/utils/kunFetch'
+import { kunFetchDelete, kunFetchPost } from '~/utils/kunFetch'
 import { formatChinaDateTime } from '~/utils/fixedTimezoneDate'
 import { resourceCardHref } from '~/utils/patch/resourceHref'
 import { recognizeResourceDiskKind } from '~/utils/resourceDiskKind'
-import type { AdminResource } from '~/types/api/admin'
+import {
+  DashboardResourceMoveDialog,
+  type DashboardResourceMoveTarget
+} from './DashboardResourceMoveDialog'
+import type {
+  AdminResource,
+  AdminResourceMoveCacheResult
+} from '~/types/api/admin'
 import {
   RESOURCE_LIST_CONFIG,
   ResourceFilterPanel,
@@ -194,7 +208,8 @@ function ResourceDeleteDialog({
 }
 
 const buildColumns = (
-  onEdit: (row: ResourceRow, trigger: HTMLButtonElement) => void
+  onEdit: (row: ResourceRow, trigger: HTMLButtonElement) => void,
+  onMove: (row: ResourceRow, trigger: HTMLButtonElement) => void
 ): ListColumn<ResourceRow>[] => [
   {
     key: 'name',
@@ -279,29 +294,47 @@ const buildColumns = (
     header: '操作',
     align: 'right',
     cell: (row) => (
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`编辑资源 #${row.id}`}
-        onClick={(event) => {
-          event.stopPropagation()
-          onEdit(row, event.currentTarget)
-        }}
-        onKeyDown={(event) => event.stopPropagation()}
-      >
-        <Pencil aria-hidden />
-      </Button>
+      <div className="flex justify-end gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`编辑资源 #${row.id}`}
+          onClick={(event) => {
+            event.stopPropagation()
+            onEdit(row, event.currentTarget)
+          }}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          <Pencil aria-hidden />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`移动资源 #${row.id}`}
+          title="移动资源"
+          onClick={(event) => {
+            event.stopPropagation()
+            onMove(row, event.currentTarget)
+          }}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          <ArrowRightLeft aria-hidden />
+        </Button>
+      </div>
     )
   }
 ]
 
 function ResourceDetail({
   resource,
+  onMove,
   onEdit,
   onDeleted
 }: {
   resource: ResourceRow
+  onMove: (row: ResourceRow, trigger: HTMLButtonElement) => void
   onEdit: (row: ResourceRow, trigger: HTMLButtonElement) => void
   onDeleted: (count: number) => void
 }) {
@@ -432,6 +465,15 @@ function ResourceDetail({
           <Pencil />
           编辑
         </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={(event) => onMove(resource, event.currentTarget)}
+        >
+          <ArrowRightLeft aria-hidden />
+          移动资源
+        </Button>
         <Button variant="outline" size="sm" asChild>
           <a href={frontHref(resource)} target="_blank" rel="noreferrer">
             <ExternalLink />
@@ -457,8 +499,17 @@ export function DashboardResources({
     useState<DashboardResourceEditTarget | null>(null)
   const [editTrigger, setEditTrigger] = useState<HTMLElement | null>(null)
   const [refreshSignal, setRefreshSignal] = useState(0)
+  const [move, setMove] = useState<{
+    target: DashboardResourceMoveTarget
+    trigger: HTMLButtonElement
+    refresh: () => void
+    clearSelection?: () => void
+  } | null>(null)
+  const [refreshingToken, setRefreshingToken] = useState<string | null>(null)
+  const refreshingRef = useRef<string | null>(null)
   const [postSaveNotice, setPostSaveNotice] = useState<{
-    resourceId: number
+    resourceId?: number
+    cacheReplayToken?: string | null
     message: string
   } | null>(null)
 
@@ -476,7 +527,52 @@ export function DashboardResources({
     []
   )
 
-  const columns = useMemo(() => buildColumns(openEdit), [openEdit])
+  const openMove = useCallback(
+    (row: ResourceRow, trigger: HTMLButtonElement) => {
+      setMove({
+        target: { mode: 'single', resourceId: row.id },
+        trigger,
+        refresh: () => setRefreshSignal((value) => value + 1)
+      })
+    },
+    []
+  )
+  const columns = useMemo(
+    () => buildColumns(openEdit, openMove),
+    [openEdit, openMove]
+  )
+
+  const replayCache = async () => {
+    const token = postSaveNotice?.cacheReplayToken
+    if (!token || refreshingRef.current === token) return
+    refreshingRef.current = token
+    setRefreshingToken(token)
+    try {
+      const res = await kunFetchPost<AdminResourceMoveCacheResult | string>(
+        '/admin/resource/move',
+        { action: 'refresh_cache', cacheReplayToken: token }
+      )
+      if (refreshingRef.current !== token) return
+      if (typeof res === 'string' || res?.cacheRefreshed !== true) {
+        toast.error(
+          typeof res === 'string' ? res : '缓存刷新尚未确认，请稍后重试'
+        )
+        return
+      }
+      setPostSaveNotice((current) =>
+        current?.cacheReplayToken === token ? null : current
+      )
+      toast.success('缓存刷新已确认完成')
+    } catch {
+      if (refreshingRef.current === token)
+        toast.error('缓存刷新尚未确认，请稍后重试')
+    } finally {
+      if (refreshingRef.current === token) {
+        refreshingRef.current = null
+        setRefreshingToken(null)
+      }
+    }
+  }
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -487,8 +583,25 @@ export function DashboardResources({
             className="flex items-start justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
           >
             <p className="min-w-0 break-words">
-              资源 #{postSaveNotice.resourceId}：{postSaveNotice.message}
+              {postSaveNotice.resourceId
+                ? `资源 #${postSaveNotice.resourceId}：`
+                : ''}
+              {postSaveNotice.message}
             </p>
+            {postSaveNotice.cacheReplayToken && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={refreshingToken === postSaveNotice.cacheReplayToken}
+                onClick={replayCache}
+              >
+                {refreshingToken === postSaveNotice.cacheReplayToken && (
+                  <Loader2 aria-hidden className="animate-spin" />
+                )}
+                仅刷新缓存
+              </Button>
+            )}
             <Button
               type="button"
               variant="ghost"
@@ -517,25 +630,78 @@ export function DashboardResources({
           text: row.name || '未命名资源',
           meta: `${RESOURCE_STATUS_MAP[row.status] ?? row.status} · ${row.patchName} · ${row.user.name}`,
           action: (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-label={`编辑资源 #${row.id}`}
-              onClick={(event) => openEdit(row, event.currentTarget)}
-            >
-              <Pencil />
-              编辑
-            </Button>
+            <div className="flex gap-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={`编辑资源 #${row.id}`}
+                onClick={(event) => openEdit(row, event.currentTarget)}
+              >
+                <Pencil />
+                编辑
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={`移动资源 #${row.id}`}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  openMove(row, event.currentTarget)
+                }}
+              >
+                <ArrowRightLeft aria-hidden />
+                移动资源
+              </Button>
+            </div>
           )
         })}
         detail={(row, actions) => (
           <ResourceDetail
             resource={row}
             onEdit={openEdit}
+            onMove={openMove}
             onDeleted={actions.onDeleted}
           />
         )}
+        batchActions={({ rows, ids, clearSelection, refresh }) =>
+          ids.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!ids.length || rows.length !== ids.length}
+              onClick={(event) => {
+                if (rows.length > 50) {
+                  toast.error('每次最多移动 50 份资源，请分批操作')
+                  return
+                }
+                const target: DashboardResourceMoveTarget = {
+                  mode: 'batch',
+                  rows: rows.map((row) => ({
+                    id: row.id,
+                    patchId: row.patchId,
+                    patchName: row.patchName,
+                    uniqueId: row.uniqueId,
+                    status: row.status,
+                    updated: row.updated,
+                    patchContentLimit: row.patchContentLimit
+                  }))
+                }
+                setMove({
+                  target,
+                  trigger: event.currentTarget,
+                  clearSelection,
+                  refresh
+                })
+              }}
+            >
+              <ArrowRightLeft aria-hidden />
+              批量移动
+            </Button>
+          )
+        }
         batchDelete={({ ids, onDeleted }) => (
           <ResourceDeleteDialog
             ids={ids}
@@ -544,6 +710,25 @@ export function DashboardResources({
           />
         )}
       />
+      {move && (
+        <DashboardResourceMoveDialog
+          target={move.target}
+          triggerElement={move.trigger}
+          onClose={() => setMove(null)}
+          onResult={(response) => {
+            move.clearSelection?.()
+            move.refresh()
+            if (response.cacheRefreshed === false) {
+              refreshingRef.current = null
+              setRefreshingToken(null)
+              setPostSaveNotice({
+                message: '资源已成功移动，公开缓存尚未全部确认刷新',
+                cacheReplayToken: response.cacheReplayToken
+              })
+            }
+          }}
+        />
+      )}
       <DashboardResourceEditDialog
         target={editTarget}
         reviewer={reviewer}

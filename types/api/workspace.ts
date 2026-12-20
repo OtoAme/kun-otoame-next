@@ -128,7 +128,7 @@ export type WorkspaceResourceLinkInput =
 export type WorkspaceResourceUpdateInput = Pick<
   PatchResourceStableUpdateRequest,
   'name' | 'section' | 'note' | 'type' | 'language' | 'platform' | 'baseLinks'
-> & { links: WorkspaceResourceLinkInput[] }
+> & { expectedPatchId?: number; links: WorkspaceResourceLinkInput[] }
 
 export interface WorkspaceResourceDeleteResponse {
   deleted: boolean

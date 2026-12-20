@@ -33,7 +33,9 @@ const workspaceUser = vi.hoisted(() => ({
   role: 2
 }))
 
-vi.mock('~/components/message/NotificationTargetReady', () => ({ NotificationTargetReady: () => null }))
+vi.mock('~/components/message/NotificationTargetReady', () => ({
+  NotificationTargetReady: () => null
+}))
 vi.mock('~/store/userStore', () => ({
   useUserStore: (
     selector: (state: { user: typeof userState.user }) => unknown
@@ -322,7 +324,12 @@ const detail = (
   linkDiskKinds: [],
   actionableCount: 0,
   hasStaffBackup: false,
-  capabilities: { canEdit: true, canDelete: true, canUpload: true, canHandover: false },
+  capabilities: {
+    canEdit: true,
+    canDelete: true,
+    canUpload: true,
+    canHandover: false
+  },
   note: '备注',
   type: ['pc', 'official-zh'],
   language: ['zh-Hans'],
@@ -533,8 +540,11 @@ describe('workspace resource editor', () => {
     expect(fill.disabled).toBe(true)
     await act(async () => fill.click())
     expect(
-      (container.querySelector('input[aria-label="解压码"]') as HTMLInputElement)
-        .value
+      (
+        container.querySelector(
+          'input[aria-label="解压码"]'
+        ) as HTMLInputElement
+      ).value
     ).toBe('pw')
     expect(mocks.kunFetchPut).not.toHaveBeenCalled()
   })
@@ -638,6 +648,7 @@ describe('workspace resource editor', () => {
     })
     await settle()
     const conflictBody = mocks.kunFetchPut.mock.calls[0][1]
+    expect(conflictBody.expectedPatchId).toBe(3)
     expect(Object.keys(conflictBody.links[0])).toEqual(['id', 'version'])
     expect(conflictBody.links[0]).toEqual({ id: 1, version: 1 })
     expect(conflictBody.baseLinks).toEqual([
@@ -828,9 +839,12 @@ describe('workspace resource editor', () => {
       button(dom!.window.document, '确认删除')!.click()
     })
     await settle()
-    expect(mocks.kunFetchDelete).toHaveBeenCalledWith('/workspace/resources/9', {
-      action: 'delete'
-    })
+    expect(mocks.kunFetchDelete).toHaveBeenCalledWith(
+      '/workspace/resources/9',
+      {
+        action: 'delete'
+      }
+    )
     expect(mocks.push).toHaveBeenCalledWith('/workspace/resources')
   })
 
@@ -842,7 +856,12 @@ describe('workspace resource editor', () => {
     async (_label, status) => {
       current = detail({
         status,
-        capabilities: { canEdit: false, canDelete: true, canUpload: false, canHandover: false },
+        capabilities: {
+          canEdit: false,
+          canDelete: true,
+          canUpload: false,
+          canHandover: false
+        },
         links: [
           { id: 2, version: 4, storage: 'user', protected: true },
           { id: 3, version: 1, storage: 's3', protected: true }
@@ -898,7 +917,12 @@ describe('workspace resource editor', () => {
 
   it('hides whole-resource delete when the server denies it for a resource disk', async () => {
     current = detail({
-      capabilities: { canEdit: true, canDelete: false, canUpload: false, canHandover: false },
+      capabilities: {
+        canEdit: true,
+        canDelete: false,
+        canUpload: false,
+        canHandover: false
+      },
       links: [
         { id: 1, version: 1, storage: 'touchgal', protected: true },
         {
@@ -1542,7 +1566,12 @@ describe('workspace resource editor', () => {
   it('uploads from the draft section and keeps role 3 galgame uploads', async () => {
     workspaceUser.role = 2
     current = detail({
-      capabilities: { canEdit: true, canDelete: true, canUpload: false, canHandover: false }
+      capabilities: {
+        canEdit: true,
+        canDelete: true,
+        canUpload: false,
+        canHandover: false
+      }
     })
     const container = await mount()
     expect(container.textContent).not.toContain('上传到对象存储')
@@ -1561,7 +1590,12 @@ describe('workspace resource editor', () => {
 
     workspaceUser.role = 3
     current = detail({
-      capabilities: { canEdit: true, canDelete: true, canUpload: false, canHandover: false },
+      capabilities: {
+        canEdit: true,
+        canDelete: true,
+        canUpload: false,
+        canHandover: false
+      },
       links: [
         { id: 1, version: 1, storage: 'touchgal', protected: true },
         {
@@ -2504,7 +2538,12 @@ describe('workspace resource editor', () => {
 
   it('leaves unsupported values in place when the editor is read only', async () => {
     current = detail({
-      capabilities: { canEdit: false, canDelete: false, canUpload: false, canHandover: false },
+      capabilities: {
+        canEdit: false,
+        canDelete: false,
+        canUpload: false,
+        canHandover: false
+      },
       type: ['pc', 'legacy-type', 'official-zh'],
       language: ['zh-Hans', 'legacy-lang'],
       platform: ['windows', 'legacy-platform']
@@ -2646,7 +2685,12 @@ describe('workspace resource editor', () => {
 
   it('leaves a disabled address and its existing code unchanged when paste is dispatched', async () => {
     current = detail({
-      capabilities: { canEdit: false, canDelete: false, canUpload: false, canHandover: false },
+      capabilities: {
+        canEdit: false,
+        canDelete: false,
+        canUpload: false,
+        canHandover: false
+      },
       links: [
         { id: 1, version: 1, storage: 'touchgal', protected: true },
         {

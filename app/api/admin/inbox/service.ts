@@ -70,6 +70,7 @@ const resourceSelect = (now = new Date()) =>
     user_id: true,
     patch_id: true,
     created: true,
+    updated: true,
     patch: { select: { name: true, unique_id: true } },
     user: {
       select: {
@@ -310,6 +311,7 @@ const resourceItem = (
     status: row.status,
     userId: row.user_id,
     patchId: row.patch_id,
+    updated: row.updated.toISOString(),
     created: row.created.toISOString(),
     user: {
       id: row.user.id,

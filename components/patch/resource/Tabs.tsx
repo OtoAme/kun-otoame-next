@@ -16,7 +16,7 @@ import {
   Tab,
   Tabs
 } from '@heroui/react'
-import { Edit, MoreHorizontal, Trash2 } from 'lucide-react'
+import { ArrowRightLeft, Edit, MoreHorizontal, Trash2 } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
 import { ResourceInfo } from './ResourceInfo'
 import { ResourceDownload } from './ResourceDownload'
@@ -54,6 +54,7 @@ interface Props {
   resources: PatchResource[]
   setEditResource: (resources: PatchResource) => void
   onOpenEdit: () => void
+  onOpenMove: (resource: PatchResource) => void
   onOpenDelete: (resourceId: number, action: AuthorResourceAction) => void
   selectedSection: ResourceSection
   setSelectedSection: (section: ResourceSection) => void
@@ -66,6 +67,7 @@ const ResourceCard = ({
   canManage,
   editLoading,
   onEdit,
+  onMove,
   onDelete,
   userId,
   userRole
@@ -75,6 +77,7 @@ const ResourceCard = ({
   highlighted: boolean
   canManage: boolean
   editLoading: boolean
+  onMove: Props['onOpenMove']
   onEdit: (resource: PatchResource, focusLinkId?: number) => void
   onDelete: (action: AuthorResourceAction) => void
   userId: number
@@ -119,6 +122,7 @@ const ResourceCard = ({
               <Dropdown>
                 <DropdownTrigger>
                   <Button
+                    data-resource-menu={resource.id}
                     size="sm"
                     variant="light"
                     isIconOnly
@@ -137,6 +141,15 @@ const ResourceCard = ({
                   >
                     编辑
                   </DropdownItem>
+                  {userRole >= 3 ? (
+                    <DropdownItem
+                      key="move"
+                      startContent={<ArrowRightLeft className="size-4" />}
+                      onPress={() => onMove(resource)}
+                    >
+                      移动资源
+                    </DropdownItem>
+                  ) : null}
                   <DropdownItem
                     key={exitAction}
                     className={
@@ -186,6 +199,7 @@ export const ResourceTabs = ({
   resources,
   setEditResource,
   onOpenEdit,
+  onOpenMove,
   onOpenDelete,
   selectedSection,
   setSelectedSection
@@ -311,6 +325,7 @@ export const ResourceTabs = ({
       onEdit={(target, focusLinkId) =>
         void handleOpenEditResource(target, focusLinkId)
       }
+      onMove={onOpenMove}
       onDelete={(action) => onOpenDelete(resource.id, action)}
     />
   )

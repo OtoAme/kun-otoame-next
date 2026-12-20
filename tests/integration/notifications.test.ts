@@ -551,15 +551,22 @@ describe.skipIf(!databaseUrl)(
       }
       const pending = await createPatchResource(input, uploader.id, 1)
       if (typeof pending === 'string') throw new Error(pending)
+      const review = await database.patch_resource.findUniqueOrThrow({
+        where: { id: pending.id },
+        select: { patch_id: true, updated: true }
+      })
+      const reviewInput = {
+        resourceId: pending.id,
+        expectedPatchId: review.patch_id,
+        expectedUpdatedAt: review.updated.toISOString()
+      }
       expect((await summary(resourceReader.id)).unread).toBe(0)
       await notifyFollowedPublication(patch.id, undefined, database)
       await notifyFollowedPublication(patch.id, undefined, database)
-      expect(
-        await approvePatchResource({ resourceId: pending.id }, stranger.id)
-      ).toEqual({})
-      expect(
-        await approvePatchResource({ resourceId: pending.id }, stranger.id)
-      ).toBe('当前资源状态无需审核')
+      expect(await approvePatchResource(reviewInput, stranger.id)).toEqual({})
+      expect(await approvePatchResource(reviewInput, stranger.id)).toBe(
+        '当前资源状态无需审核'
+      )
       await database.user.update({
         where: { id: uploader.id },
         data: { role: 2 }

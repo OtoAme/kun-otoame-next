@@ -63,6 +63,7 @@ const makeResource = () => ({
   id: 10,
   patch_id: 20,
   user_id: 7,
+  updated: new Date(0),
   name: 'resource',
   section: 'galgame',
   status: 0,
@@ -136,7 +137,9 @@ beforeEach(() => {
 describe('transaction-owned deletion chains', () => {
   it('rechecks workspace ownership under lock even for an administrator', async () => {
     resource.user_id = 8
-    expect(await publisherDelete({ resourceId: 10 }, 7, 4, { expectedOwnerId: 7 })).toBe('您没有权限操作该资源')
+    expect(
+      await publisherDelete({ resourceId: 10 }, 7, 4, { expectedOwnerId: 7 })
+    ).toBe('您没有权限操作该资源')
     expect(db.patch_resource.delete).not.toHaveBeenCalled()
     expect(side.reverse).not.toHaveBeenCalled()
     expect(side.close).not.toHaveBeenCalled()
@@ -155,7 +158,15 @@ describe('transaction-owned deletion chains', () => {
     {
       name: 'decline',
       run: () =>
-        declinePatchResource({ resourceId: 10, reason: 'synthetic' }, 9),
+        declinePatchResource(
+          {
+            resourceId: 10,
+            reason: 'synthetic',
+            expectedPatchId: 20,
+            expectedUpdatedAt: new Date(0).toISOString()
+          },
+          9
+        ),
       reward: false
     },
     {
@@ -200,7 +211,12 @@ describe('transaction-owned deletion chains', () => {
   })
   it('never closes rejected-review cases when the locked resource is no longer pending', async () => {
     const result = await declinePatchResource(
-      { resourceId: 10, reason: 'synthetic' },
+      {
+        resourceId: 10,
+        reason: 'synthetic',
+        expectedPatchId: 20,
+        expectedUpdatedAt: new Date(0).toISOString()
+      },
       9
     )
     expect(result).toBe('当前资源状态无需审核')
@@ -211,7 +227,15 @@ describe('transaction-owned deletion chains', () => {
     resource.status = 2
     db.patch_resource.deleteMany.mockResolvedValue({ count: 0 })
     expect(
-      await declinePatchResource({ resourceId: 10, reason: 'synthetic' }, 9)
+      await declinePatchResource(
+        {
+          resourceId: 10,
+          reason: 'synthetic',
+          expectedPatchId: 20,
+          expectedUpdatedAt: new Date(0).toISOString()
+        },
+        9
+      )
     ).toBe('当前资源状态无需审核')
     expect(events).not.toContain('commit')
     expect(db.user_message.create).not.toHaveBeenCalled()

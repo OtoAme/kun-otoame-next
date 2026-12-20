@@ -31,12 +31,12 @@ export const lockResourceForMutation = async (
   now = new Date()
 ): Promise<LockedResource | null> => {
   const rows = await tx.$queryRaw<{ id: number }[]>(Prisma.sql`
-    SELECT id FROM patch_resource WHERE id=${resourceId} FOR UPDATE
+    SELECT id FROM patch_resource WHERE id=${resourceId} FOR NO KEY UPDATE
   `)
   if (!rows.length) return null
   await tx.$queryRaw(Prisma.sql`
     SELECT id FROM patch_resource_link WHERE resource_id=${resourceId}
-    ORDER BY id ASC FOR UPDATE
+    ORDER BY id ASC FOR NO KEY UPDATE
   `)
   return tx.patch_resource.findUnique({
     where: { id: resourceId },
@@ -44,48 +44,92 @@ export const lockResourceForMutation = async (
   })
 }
 
-const retryable = (error: unknown) => {
-  if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    const adapter = error.meta?.driverAdapterError as
-      | { cause?: { originalCode?: unknown } }
+const conflictCodes = new Set(['P2034', '40001', '40P01', '55P03'])
+export const isResourceTransactionConflict = (error: unknown) => {
+  const pending = [error]
+  const visited = new Set<unknown>()
+  while (pending.length) {
+    const value = pending.pop()
+    if (!value || typeof value !== 'object' || visited.has(value)) continue
+    visited.add(value)
+    const details = value as Record<string, unknown>
+    if (
+      conflictCodes.has(String(details.code)) ||
+      conflictCodes.has(String(details.originalCode))
+    )
+      return true
+    const meta = details.meta as
+      | { code?: unknown; driverAdapterError?: unknown }
       | undefined
-    return (
-      error.code === 'P2034' ||
-      (error.code === 'P2010' &&
-        ['40001', '40P01'].includes(
-          String(error.meta?.code ?? adapter?.cause?.originalCode)
-        ))
+    if (conflictCodes.has(String(meta?.code))) return true
+    pending.push(
+      details.cause,
+      meta?.driverAdapterError,
+      details.driverAdapterError
     )
   }
-  return (
-    error instanceof Error &&
-    error.name === 'DriverAdapterError' &&
-    typeof error.cause === 'object' &&
-    error.cause !== null &&
-    ['40001', '40P01'].includes(
-      String((error.cause as { originalCode?: string }).originalCode)
-    )
+  return false
+}
+
+const busy = LINK_HEALTH_ERRORS.resource_busy
+
+export const lockPatchForResourceWrite = async (
+  tx: Prisma.TransactionClient,
+  patchId: number
+) => {
+  await tx.$queryRaw(
+    Prisma.sql`SELECT id FROM patch WHERE id = ${patchId} FOR NO KEY UPDATE NOWAIT`
   )
 }
 
+export type RelatedResourceCase = Pick<
+  Prisma.ops_caseGetPayload<{}>,
+  | 'id'
+  | 'kind'
+  | 'target_type'
+  | 'target_id'
+  | 'status'
+  | 'revision'
+  | 'dedup_key'
+  | 'source'
+  | 'reporter_id'
+  | 'public'
+  | 'owner_type'
+  | 'owner_id'
+  | 'status_changed_at'
+  | 'queue_entered_at'
+  | 'first_owner_response_at'
+>
+
+export const lockRelatedResourceCases = (
+  tx: Prisma.TransactionClient,
+  resourceId: number,
+  linkIds: number[]
+) =>
+  tx.$queryRaw<RelatedResourceCase[]>(Prisma.sql`
+    SELECT id, kind, target_type, target_id, status, revision, dedup_key, source,
+           reporter_id, public, owner_type, owner_id, status_changed_at,
+           queue_entered_at, first_owner_response_at
+    FROM ops_case WHERE (target_type='resource' AND target_id=${resourceId})
+    ${linkIds.length ? Prisma.sql`OR (target_type='link' AND target_id IN (${Prisma.join(linkIds)}))` : Prisma.empty}
+    ORDER BY id ASC FOR NO KEY UPDATE
+  `)
+
 /** Retry DB work only; upload/checker/network calls stay outside callbacks. */
 export const runResourceMutation = async <T>(
-  work: (tx: Prisma.TransactionClient) => Promise<T>
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+  db: PrismaClient = prisma
 ) => {
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 1; ; attempt++) {
     try {
-      return await prisma.$transaction(work)
+      return await db.$transaction(work)
     } catch (error) {
-      if (!retryable(error)) throw error
-      if (attempt === 2)
-        throw new ResourceMutationError(
-          LINK_HEALTH_ERRORS.unavailable.message,
-          503
-        )
-      await wait(50 * 2 ** attempt)
+      if (!isResourceTransactionConflict(error)) throw error
+      if (attempt >= 3)
+        throw new ResourceMutationError(busy.message, busy.status)
+      await wait(50 * 2 ** (attempt - 1))
     }
   }
-  throw new ResourceMutationError(LINK_HEALTH_ERRORS.unavailable.message, 503)
 }
 
 export const resourcePostCommit = async (

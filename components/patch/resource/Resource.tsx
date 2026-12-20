@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Button,
   Modal,
@@ -10,9 +10,12 @@ import {
   ModalHeader,
   useDisclosure
 } from '@heroui/react'
-import { kunFetchDelete, kunFetchGet } from '~/utils/kunFetch'
+import { kunFetchDelete, kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { PublishResource } from './publish/PublishResource'
 import { EditResourceDialog } from './edit/EditResourceDialog'
+import { MoveResourceModal } from './move/MoveResourceModal'
+import { resourceCardHref } from '~/utils/patch/resourceHref'
+import type { AdminResourceMoveCacheResult } from '~/types/api/admin'
 import { ResourceTabs } from './Tabs'
 import { ResourceCreateAction } from './ResourceCreateAction'
 import { KunLoading } from '~/components/kun/Loading'
@@ -42,6 +45,92 @@ interface Props {
 }
 
 type ResourceSection = (typeof SUPPORTED_RESOURCE_SECTION)[number]
+
+interface MoveNotice {
+  resourceId: number
+  name: string
+  href: string
+  token: string | null
+}
+
+function MoveCacheNotice({
+  notice,
+  onClose
+}: {
+  notice: MoveNotice
+  onClose: () => void
+}) {
+  const [refreshing, setRefreshing] = useState(false)
+  const [error, setError] = useState('')
+  const inflight = useRef(false)
+  const active = useRef(false)
+  useEffect(() => {
+    active.current = true
+    return () => {
+      active.current = false
+    }
+  }, [])
+  const refresh = async () => {
+    if (!notice.token || inflight.current) return
+    inflight.current = true
+    setRefreshing(true)
+    setError('')
+    try {
+      const result = await kunFetchPost<AdminResourceMoveCacheResult | string>(
+        '/admin/resource/move',
+        { action: 'refresh_cache', cacheReplayToken: notice.token }
+      )
+      if (!active.current) return
+      if (typeof result === 'string' || result?.cacheRefreshed !== true) {
+        setError(
+          typeof result === 'string' ? result : '缓存刷新尚未确认，请稍后重试'
+        )
+        return
+      }
+      onClose()
+      toast.success('缓存刷新已确认完成')
+    } catch {
+      if (active.current) setError('缓存刷新尚未确认，请稍后重试')
+    } finally {
+      inflight.current = false
+      if (active.current) setRefreshing(false)
+    }
+  }
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-warning/50 bg-warning/10 p-3 text-sm">
+      <p
+        role="status"
+        className="min-w-0 flex-auto text-warning-800 dark:text-warning-300 [overflow-wrap:anywhere]"
+      >
+        资源 #{notice.resourceId} 已成功移动至《{notice.name}
+        》，公开缓存尚未全部确认刷新。
+        <a href={notice.href} className="text-primary underline">
+          前往查看
+        </a>
+      </p>
+      {notice.token && (
+        <Button
+          size="sm"
+          variant="flat"
+          color="warning"
+          isDisabled={refreshing}
+          isLoading={refreshing}
+          onPress={() => void refresh()}
+        >
+          仅刷新缓存
+        </Button>
+      )}
+      <Button size="sm" variant="light" onPress={onClose}>
+        关闭
+      </Button>
+      {error && (
+        <p role="alert" className="w-full text-danger [overflow-wrap:anywhere]">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
 
 export const Resources = ({ id, vndbId }: Props) => {
   const { user, setMoemoepointBalance } = useUserStore((state) => state)
@@ -95,6 +184,25 @@ export const Resources = ({ id, vndbId }: Props) => {
     onClose: onCloseEdit
   } = useDisclosure()
   const [editResource, setEditResource] = useState<PatchResource | null>(null)
+  const [moveTarget, setMoveTarget] = useState<number | null>(null)
+  const [moveNotice, setMoveNotice] = useState<MoveNotice | null>(null)
+  const moveTrigger = useRef<HTMLButtonElement | null>(null)
+  const resourceRegion = useRef<HTMLDivElement>(null)
+  const canMove = user.role >= 3
+
+  useEffect(() => {
+    moveTrigger.current = null
+    setMoveTarget(null)
+    setMoveNotice(null)
+  }, [id, user.uid, canMove])
+
+  useEffect(() => {
+    if (moveTarget !== null || !moveTrigger.current) return
+    const trigger = moveTrigger.current
+    moveTrigger.current = null
+    if (trigger.isConnected && !trigger.disabled) trigger.focus()
+    else resourceRegion.current?.focus({ preventScroll: true })
+  }, [moveTarget])
 
   const {
     isOpen: isOpenDelete,
@@ -205,7 +313,14 @@ export const Resources = ({ id, vndbId }: Props) => {
   }
 
   return (
-    <div className="mt-4 space-y-4">
+    <div ref={resourceRegion} tabIndex={-1} className="mt-4 space-y-4">
+      {canMove && moveNotice && (
+        <MoveCacheNotice
+          key={moveNotice.resourceId}
+          notice={moveNotice}
+          onClose={() => setMoveNotice(null)}
+        />
+      )}
       <ResourceCreateAction onOpenCreate={onOpenCreate} />
 
       {loading ? (
@@ -217,6 +332,14 @@ export const Resources = ({ id, vndbId }: Props) => {
           resources={resources}
           setEditResource={setEditResource}
           onOpenEdit={onOpenEdit}
+          onOpenMove={(resource) => {
+            if (!canMove) return
+            moveTrigger.current =
+              resourceRegion.current?.querySelector<HTMLButtonElement>(
+                `[data-resource-menu="${resource.id}"]`
+              ) ?? null
+            setMoveTarget(resource.id)
+          }}
           onOpenDelete={openExit}
           selectedSection={selectedSection}
           setSelectedSection={setSelectedSection}
@@ -268,6 +391,41 @@ export const Resources = ({ id, vndbId }: Props) => {
           />
         )}
       </Modal>
+
+      {canMove && moveTarget !== null && (
+        <MoveResourceModal
+          key={moveTarget}
+          resourceId={moveTarget}
+          patchId={id}
+          onClose={() => setMoveTarget(null)}
+          onMoved={(target, result) => {
+            const href = resourceCardHref(target.uniqueId, moveTarget)
+            setResources((current) =>
+              current.filter((item) => item.id !== moveTarget)
+            )
+            setEditResource((current) =>
+              current?.id === moveTarget ? null : current
+            )
+            setMoveTarget(null)
+            if (!result.cacheRefreshed) {
+              setMoveNotice({
+                resourceId: moveTarget,
+                name: target.name,
+                href,
+                token: result.cacheReplayToken
+              })
+            }
+            toast.success(
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                资源已移动至「{target.name}」{' '}
+                <a href={href} className="text-primary underline">
+                  前往查看
+                </a>
+              </span>
+            )
+          }}
+        />
+      )}
 
       <Modal
         isOpen={isOpenDelete}

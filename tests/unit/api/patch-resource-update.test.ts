@@ -204,6 +204,23 @@ beforeEach(() => {
   })
 })
 describe('stable resource edits', () => {
+  it('rejects a workspace edit when the resource moved while waiting for the lock', async () => {
+    const { resourceId, patchId, ...input } = request()
+    db.$queryRaw.mockImplementationOnce(async () => {
+      resource.patch_id = 21
+      return [{ id: 10 }]
+    })
+    expect(
+      await updateWorkspacePatchResource(
+        resourceId,
+        { ...input, expectedPatchId: patchId },
+        3,
+        2
+      )
+    ).toBe('资源所属游戏已被调整，请载入最新版本核对')
+    expect(db.patch_resource.update).not.toHaveBeenCalled()
+    expect(closure).not.toHaveBeenCalled()
+  })
   it('expands workspace protected refs from locked rows and rejects full protected input', async () => {
     resource.links[0].storage = 'touchgal'
     const { resourceId, patchId: _patchId, ...input } = request()

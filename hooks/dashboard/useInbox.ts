@@ -813,7 +813,7 @@ export function useInbox({ refreshCounts }: UseInboxOptions): UseInboxReturn {
         now.historyMode ? now.submissionStatus : 'pending',
         now.historyMode ? now.submissionPage : 1
       ])
-      if (now.historyMode) {
+      if (now.historyMode || (sel.kind === 'resource-apply' && now.search)) {
         if (currentListQueryKey === issuedListQueryKey) {
           // History membership is decided by the server-side status/query filter: a refreshed
           // row is never mapped/filtered in place — whatever its new state (pending,

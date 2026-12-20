@@ -137,6 +137,7 @@ const resourceRow = (links = [previewLink(21, 1)]) => ({
   status: 0,
   user_id: 3,
   patch_id: 7,
+  updated: new Date(0),
   created: new Date('2026-07-06T00:00:00.000Z'),
   patch: { unique_id: 'ABCDEFGH' },
   user: {

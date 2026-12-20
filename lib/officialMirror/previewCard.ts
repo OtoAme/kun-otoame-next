@@ -194,6 +194,7 @@ export const loadPreviewResourceCards = async (
       userId: resource.user_id,
       patchId: resource.patch_id,
       caseSummaries: caseSummaries.get(resource.id) ?? [],
+      updated: resource.updated.toISOString(),
       created: String(resource.created),
       publisherLeftAt: isoOrNull(asDate(resource.publisher_left_at)),
       hasStaffBackup: links.some((link) => link.storage === 'touchgal'),

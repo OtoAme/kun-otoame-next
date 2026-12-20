@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAX_PUBLIC_PATCH_ID, RESOURCE_MOVE_REASONS } from '~/constants/admin'
 import { kunPasswordRegex } from '~/utils/validate'
 import {
   SUPPORTED_LANGUAGE,
@@ -35,6 +36,23 @@ const csvEnum = <T extends readonly [string, ...string[]]>(values: T) =>
 const shanghaiDate = z
   .string()
   .refine(isValidMoemoepointDate, { message: '日期格式应为 YYYY-MM-DD' })
+
+export const adminPatchLookupSchema = z.object({
+  q: z
+    .string()
+    .trim()
+    .min(1, { message: '请输入游戏条目搜索词' })
+    .max(300, { message: '搜索关键词不能超过 300 个字符' }),
+  excludePatchId: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_PUBLIC_PATCH_ID)
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(20).default(10)
+})
+
+export const adminResourceMoveReasonSchema = z.enum(RESOURCE_MOVE_REASONS)
 
 export const ADMIN_RESOURCE_SEARCH_FIELDS = [
   'all',
@@ -324,12 +342,59 @@ export const adminGetFullRatingSchema = z.object({
   ratingId: z.coerce.number().min(1).max(9999999)
 })
 
+const publicPatchId = z.coerce.number().int().min(1).max(MAX_PUBLIC_PATCH_ID)
+const resourceMoveId = z.number().int().min(1).max(2147483647)
+export const adminResourceMovePreflightSchema = z.object({
+  resourceId: z.coerce.number().int().min(1).max(2147483647)
+})
+export const resourceMoveSnapshotSchema = z.object({
+  resourceId: resourceMoveId,
+  expectedFromPatchId: publicPatchId,
+  expectedStatus: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  expectedUpdatedAt: z.string().datetime(),
+  expectedFromContentLimit: z.string().max(107)
+})
+export const resourceMoveTargetSchema = z.object({
+  targetPatchId: publicPatchId,
+  expectedTargetContentLimit: z.string().max(107),
+  crossRatingConfirmed: z.boolean().optional()
+})
+export const adminResourceMoveSchema = resourceMoveTargetSchema
+  .extend({
+    action: z.literal('move').optional(),
+    items: z.array(resourceMoveSnapshotSchema).min(1).max(50),
+    reason: adminResourceMoveReasonSchema,
+    closeWrongPatchCase: z
+      .object({
+        caseId: resourceMoveId,
+        expectedRevision: z.number().int().nonnegative()
+      })
+      .optional()
+  })
+  .strict()
+  .refine(
+    (input) =>
+      new Set(input.items.map((item) => item.resourceId)).size ===
+      input.items.length,
+    { message: '资源编号不能重复' }
+  )
+  .refine((input) => !input.closeWrongPatchCase || input.items.length === 1, {
+    message: '仅单条移动可同时结案'
+  })
+export const adminResourceMoveReplaySchema = z
+  .object({
+    action: z.literal('refresh_cache'),
+    cacheReplayToken: z.string().min(1).max(8192)
+  })
+  .strict()
+
 export const approvePatchResourceSchema = z.object({
-  resourceId: z.coerce.number().min(1).max(9999999)
+  resourceId: z.coerce.number().int().min(1).max(9999999),
+  expectedPatchId: publicPatchId,
+  expectedUpdatedAt: z.string().datetime()
 })
 
-export const declinePatchResourceSchema = z.object({
-  resourceId: z.coerce.number().min(1).max(9999999),
+export const declinePatchResourceSchema = approvePatchResourceSchema.extend({
   reason: z
     .string()
     .trim()

@@ -69,6 +69,7 @@ const resource = (
   status: 0,
   user_id: 7,
   patch_id: 1,
+  updated: new Date(0),
   created: new Date('2026-10-09T00:00:00.000Z'),
   publisher_left_at: null,
   patch: { unique_id: 'abcdefgh' },

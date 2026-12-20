@@ -576,7 +576,10 @@ export function WorkspaceResourceEditor({
     }
     const submittedResourceId = resourceId
     const submitted = withoutConsumedUploads(session, consumedUploadIds.current)
-    const payload = buildWorkspaceResourceUpdate(submitted)
+    const payload = {
+      ...buildWorkspaceResourceUpdate(submitted),
+      expectedPatchId: detail?.patchId
+    }
     const parsed = workspaceResourceUpdateSchema.safeParse(payload)
     if (!parsed.success) {
       const feedback = workspaceValidationFeedback(parsed.error)

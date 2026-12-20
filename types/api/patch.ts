@@ -159,7 +159,10 @@ export interface PatchResourceAccessRestoreResponse {
 
 /** Required 04/05/10 projection, adopted with the stable-slot reader/writer. */
 export interface PatchResourceHealthLink
-  extends Omit<PatchResourceLink, 'content' | 'code' | 'password' | 'backedUpAt'>,
+  extends Omit<
+      PatchResourceLink,
+      'content' | 'code' | 'password' | 'backedUpAt'
+    >,
     LinkHealthSummary {
   backedUpAt: string | null
 }
@@ -211,6 +214,7 @@ export interface PatchResource {
   /** Public operations badges; never include case text or resource links. */
   caseSummaries?: PatchCaseSummary[]
   patchName?: string
+  updated?: string
   created: string
   user: KunUser & {
     patchCount: number

@@ -13,6 +13,26 @@ export const RESOURCE_STATUS_MAP: Record<number, string> = {
   2: '待审核'
 }
 
+export const MAX_PUBLIC_PATCH_ID = 9_999_999
+export const RESOURCE_REVIEW_CHANGED =
+  '该资源信息或所属条目已变更，请刷新后重新审核'
+
+export const RESOURCE_MOVE_REASONS = [
+  'wrong_patch',
+  'split_edition',
+  'dedup_entry',
+  'other'
+] as const
+
+export type ResourceMoveReason = (typeof RESOURCE_MOVE_REASONS)[number]
+
+export const RESOURCE_MOVE_REASON_MAP: Record<ResourceMoveReason, string> = {
+  wrong_patch: '发错游戏条目',
+  split_edition: '拆分本体、FD 或合集',
+  dedup_entry: '整理重复收录条目',
+  other: '其他站务整理'
+}
+
 export const ADMIN_LOG_TYPE_MAP: Record<string, string> = {
   create: '创建',
   delete: '删除',
@@ -38,6 +58,7 @@ export const ADMIN_LOG_TYPE_MAP: Record<string, string> = {
   update: '更新',
   grant: '发放',
   resource_handover: '资源交由站方维护',
+  resource_move: '移动资源',
   resource_merge: '资源合并',
   resource_merge_dismiss: '驳回资源合并',
   resource_merge_reopen: '重开资源合并',

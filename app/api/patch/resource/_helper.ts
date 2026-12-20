@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client'
 import { cleanupLocalUpload, deleteFileFromS3, uploadFileToS3 } from '~/lib/s3'
 import { getS3PublicBaseUrl, getS3PublicBases } from '~/lib/s3Url'
 import {
@@ -29,7 +30,8 @@ export type UploadedPatchResource = {
 
 const getS3PublicUrlPrefix = () => {
   const base = getS3PublicBaseUrl()
-  if (!base) throw new Error('Missing NEXT_PUBLIC_KUN_VISUAL_NOVEL_S3_STORAGE_URL')
+  if (!base)
+    throw new Error('Missing NEXT_PUBLIC_KUN_VISUAL_NOVEL_S3_STORAGE_URL')
   return `${base}/`
 }
 
@@ -185,7 +187,15 @@ export const sanitizeResourceForAuditLog = <R extends { links?: any[] }>(
   links: sanitizeResourceLinksForAuditLog(resource.links)
 })
 
-export const updatePatchAttributes = async (patchId: number, tx?: any) => {
+export const updatePatchAttributes = async (
+  patchId: number,
+  tx?: any,
+  options?: { touchResourceUpdateTime?: boolean }
+) => {
+  if (tx)
+    await tx.$queryRaw(
+      Prisma.sql`SELECT id FROM patch WHERE id = ${patchId} FOR NO KEY UPDATE`
+    )
   const prisma = tx || globalPrisma
   const resources = await prisma.patch_resource.findMany({
     where: createVisiblePatchResourceWhere({ patch_id: patchId }),
@@ -197,7 +207,9 @@ export const updatePatchAttributes = async (patchId: number, tx?: any) => {
   const patch = await prisma.patch.update({
     where: { id: patchId },
     data: {
-      resource_update_time: new Date(),
+      ...(options?.touchResourceUpdateTime === false
+        ? {}
+        : { resource_update_time: new Date() }),
       type,
       language,
       platform

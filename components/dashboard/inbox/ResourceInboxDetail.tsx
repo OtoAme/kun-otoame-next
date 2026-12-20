@@ -1,5 +1,6 @@
 'use client'
 
+import { RESOURCE_REVIEW_CHANGED } from '~/constants/admin'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import toast from 'react-hot-toast'
@@ -42,7 +43,11 @@ interface ResourceInboxDetailProps {
 
 const MAX_DECLINE_REASON_LENGTH = 1007
 /** Exact service strings meaning the item is no longer actionable and should be refreshed. */
-const STATE_CHANGED_MESSAGES = ['当前资源状态无需审核', '该资源不存在']
+const STATE_CHANGED_MESSAGES = [
+  '当前资源状态无需审核',
+  '该资源不存在',
+  RESOURCE_REVIEW_CHANGED
+]
 const REQUEST_FALLBACK_MESSAGE = '操作失败，请稍后重试'
 
 const mapLabel = (labelMap: Record<string, string>, value: string) =>
@@ -85,14 +90,15 @@ export function ResourceInboxDetail({
   const inFlightRef = useRef(false)
   // Tracks which item is currently shown; updated during render so a late
   // response for a previous item never mutates the newly selected item's UI.
-  const currentKeyRef = useRef(item.key)
-  currentKeyRef.current = item.key
+  const reviewKey = `${item.key}:${resource.patchId}:${resource.updated}`
+  const currentKeyRef = useRef(reviewKey)
+  currentKeyRef.current = reviewKey
   // Local state must not be touched after unmount; business callbacks still fire.
   const mountedRef = useRef(true)
   // Focus restoration: the marker button that opened the confirmation and the
   // item key at that moment (this controlled dialog has no AlertDialogTrigger).
   const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const triggerKeyRef = useRef(item.key)
+  const triggerKeyRef = useRef(reviewKey)
   // Set when the dialog closes after a successful write: the parent removes the
   // item and owns focus, so the stale trigger must not be refocused.
   const skipFocusRestoreRef = useRef(false)
@@ -112,7 +118,7 @@ export function ResourceInboxDetail({
     setReason('')
     setActionError('')
     triggerRef.current = null
-  }, [item.key])
+  }, [reviewKey])
 
   /** Returns { ok, message }; a string result is a business failure message. */
   const sendRequest = async (
@@ -139,7 +145,7 @@ export function ResourceInboxDetail({
   const openApproveConfirm = (event: ReactMouseEvent<HTMLButtonElement>) => {
     if (pending || confirmAction) return
     triggerRef.current = event.currentTarget
-    triggerKeyRef.current = item.key
+    triggerKeyRef.current = reviewKey
     setActionError('')
     setDisplayAction('approve')
     setConfirmAction('approve')
@@ -148,7 +154,7 @@ export function ResourceInboxDetail({
   const openDeclineConfirm = (event: ReactMouseEvent<HTMLButtonElement>) => {
     if (pending || confirmAction) return
     triggerRef.current = event.currentTarget
-    triggerKeyRef.current = item.key
+    triggerKeyRef.current = reviewKey
     setActionError('')
     setDisplayAction('decline')
     setConfirmAction('decline')
@@ -174,18 +180,22 @@ export function ResourceInboxDetail({
     setPending(true)
     setActionError('')
     const capturedKey = item.key
-    const resourceId = item.id
+    const snapshot = {
+      resourceId: item.id,
+      expectedPatchId: resource.patchId,
+      expectedUpdatedAt: resource.updated
+    }
 
     const result =
       action === 'approve'
-        ? await sendRequest('/admin/resource-apply/approve', { resourceId })
+        ? await sendRequest('/admin/resource-apply/approve', snapshot)
         : await sendRequest('/admin/resource-apply/decline', {
-            resourceId,
+            ...snapshot,
             reason: trimmedReason
           })
 
     const canTouchLocal =
-      mountedRef.current && currentKeyRef.current === capturedKey
+      mountedRef.current && currentKeyRef.current === reviewKey
     if (canTouchLocal) {
       inFlightRef.current = false
       setPending(false)
@@ -362,7 +372,7 @@ export function ResourceInboxDetail({
       }}
     />
   ) : (
-    <PreviewFrame fill src={previewSrc} title="资源前台预览" />
+    <PreviewFrame key={reviewKey} fill src={previewSrc} title="资源前台预览" />
   )
 
   return (

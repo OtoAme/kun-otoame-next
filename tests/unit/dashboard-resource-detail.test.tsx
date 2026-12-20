@@ -162,6 +162,7 @@ const resource = (
     status: 2,
     userId: 7,
     patchId: 8,
+    updated: '2026-09-01T00:00:00Z',
     created: '2026-09-01T00:00:00Z',
     user: { id: 7, name: '发布者', avatar: '', role, patchCount: 5 }
   }
@@ -265,7 +266,11 @@ describe('resource and legacy inbox details', () => {
     })
     expect(mocks.put).toHaveBeenCalledExactlyOnceWith(
       '/admin/resource-apply/approve',
-      { resourceId: 1 }
+      {
+        resourceId: 1,
+        expectedPatchId: 8,
+        expectedUpdatedAt: '2026-09-01T00:00:00Z'
+      }
     )
     await render(resource(2))
     await act(async () => finish({}))
@@ -338,7 +343,11 @@ describe('resource and legacy inbox details', () => {
     await click('确认通过')
     expect(mocks.put).toHaveBeenCalledExactlyOnceWith(
       '/admin/resource-apply/approve',
-      { resourceId: 1 }
+      {
+        resourceId: 1,
+        expectedPatchId: 8,
+        expectedUpdatedAt: '2026-09-01T00:00:00Z'
+      }
     )
     expect(container.querySelector('[role="alertdialog"]')).not.toBeNull()
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
@@ -374,7 +383,12 @@ describe('resource and legacy inbox details', () => {
     })
     expect(mocks.put).toHaveBeenCalledExactlyOnceWith(
       '/admin/resource-apply/decline',
-      { resourceId: 1, reason: '内容不可用' }
+      {
+        resourceId: 1,
+        expectedPatchId: 8,
+        expectedUpdatedAt: '2026-09-01T00:00:00Z',
+        reason: '内容不可用'
+      }
     )
     const cancel = [...container.querySelectorAll('button')].find(
       (b) => b.textContent === '取消'
@@ -400,7 +414,12 @@ describe('resource and legacy inbox details', () => {
     await click('确认删除')
     expect(mocks.put).toHaveBeenCalledExactlyOnceWith(
       '/admin/resource-apply/decline',
-      { resourceId: 1, reason: '内容不可用' }
+      {
+        resourceId: 1,
+        expectedPatchId: 8,
+        expectedUpdatedAt: '2026-09-01T00:00:00Z',
+        reason: '内容不可用'
+      }
     )
     expect(container.querySelector('[role="alertdialog"]')).not.toBeNull()
     expect(container.querySelector('textarea')?.value.trim()).toBe('内容不可用')
@@ -412,7 +431,22 @@ describe('resource and legacy inbox details', () => {
     expect(processed).toHaveBeenCalledExactlyOnceWith('resource-apply:1')
   })
 
-  it.each(['当前资源状态无需审核', '该资源不存在'])(
+  it.each([{ patchId: 10 }, { updated: '2026-09-02T00:00:00Z' }])(
+    'discards a pending confirmation after a snapshot change %j',
+    async (changes) => {
+      const item = resource()
+      await render(item)
+      await click('通过')
+      await render({ ...item, payload: { ...item.payload, ...changes } })
+      expect(container.querySelector('[role="alertdialog"]')).toBeNull()
+      expect(mocks.put).not.toHaveBeenCalled()
+    }
+  )
+  it.each([
+    '当前资源状态无需审核',
+    '该资源不存在',
+    '该资源信息或所属条目已变更，请刷新后重新审核'
+  ])(
     'refreshes only the captured item after the service responds %s',
     async (message) => {
       mocks.put.mockResolvedValueOnce(message)
@@ -423,7 +457,11 @@ describe('resource and legacy inbox details', () => {
       await click('确认通过')
       expect(mocks.put).toHaveBeenCalledExactlyOnceWith(
         '/admin/resource-apply/approve',
-        { resourceId: 1 }
+        {
+          resourceId: 1,
+          expectedPatchId: 8,
+          expectedUpdatedAt: '2026-09-01T00:00:00Z'
+        }
       )
       expect(changed).toHaveBeenCalledExactlyOnceWith('resource-apply:1')
       expect(processed).not.toHaveBeenCalled()
@@ -498,7 +536,12 @@ describe('resource and legacy inbox details', () => {
     await click('确认删除')
     expect(mocks.put).toHaveBeenCalledExactlyOnceWith(
       '/admin/resource-apply/decline',
-      { resourceId: 1, reason: '内容不可用' }
+      {
+        resourceId: 1,
+        expectedPatchId: 8,
+        expectedUpdatedAt: '2026-09-01T00:00:00Z',
+        reason: '内容不可用'
+      }
     )
     expect(processed).toHaveBeenCalledExactlyOnceWith('resource-apply:1')
   })

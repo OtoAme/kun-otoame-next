@@ -135,6 +135,7 @@ export const CASE_MESSAGE_EVENTS = [
   'hidden',
   'restored',
   'moved',
+  'resource_moved',
   'withdrawn',
   'confirmed',
   'close_proposed'

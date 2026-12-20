@@ -72,6 +72,7 @@ vi.mock('react-hot-toast', () => ({
 }))
 
 vi.mock('lucide-react', () => ({
+  ArrowRightLeft: () => <span data-testid="move-icon" />,
   Edit: () => <span data-testid="edit-icon" />,
   MoreHorizontal: () => <span data-testid="more-icon" />,
   Trash2: () => <span data-testid="trash-icon" />
@@ -198,6 +199,7 @@ describe('ResourceTabs resource operation visibility', () => {
           resources={[resource]}
           setEditResource={vi.fn()}
           onOpenEdit={vi.fn()}
+          onOpenMove={vi.fn()}
           onOpenDelete={vi.fn()}
           selectedSection="galgame"
           setSelectedSection={vi.fn()}

@@ -141,7 +141,15 @@ const validPathRoutes = [
       adminCaseResourcePOST(
         postRequest(`/api/admin/case/${id}/resource`, {
           action: 'move',
-          targetPatchId: 20
+          targetPatchId: 20,
+          resourceId: 7,
+          expectedFromPatchId: 3,
+          expectedStatus: 0,
+          expectedUpdatedAt: '2026-09-01T00:00:00Z',
+          expectedFromContentLimit: 'sfw',
+          expectedTargetContentLimit: 'sfw',
+          expectedRevision: 1,
+          crossRatingConfirmed: false
         }),
         pathParams(id)
       )
@@ -453,13 +461,34 @@ describe('case route input ownership', () => {
           postRequest('/api/admin/case/42/resource', {
             caseId: 999,
             action: 'move',
-            targetPatchId: 20
+            targetPatchId: 20,
+            resourceId: 7,
+            expectedFromPatchId: 3,
+            expectedStatus: 0,
+            expectedUpdatedAt: '2026-09-01T00:00:00Z',
+            expectedFromContentLimit: 'sfw',
+            expectedTargetContentLimit: 'sfw',
+            expectedRevision: 1,
+            crossRatingConfirmed: false
           }),
           pathParams('42')
         ),
       service: mocks.handleCaseResource,
       expected: [
-        { caseId: 42, action: 'move', targetPatchId: 20, content: '' },
+        {
+          caseId: 42,
+          action: 'move',
+          targetPatchId: 20,
+          resourceId: 7,
+          expectedFromPatchId: 3,
+          expectedStatus: 0,
+          expectedUpdatedAt: '2026-09-01T00:00:00Z',
+          expectedFromContentLimit: 'sfw',
+          expectedTargetContentLimit: 'sfw',
+          expectedRevision: 1,
+          crossRatingConfirmed: false,
+          content: ''
+        },
         7,
         3
       ]

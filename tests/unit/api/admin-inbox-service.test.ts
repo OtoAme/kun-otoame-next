@@ -61,6 +61,7 @@ const resource = () => ({
   download: 4,
   user_id: 2,
   patch_id: 4,
+  updated: created,
   created,
   patch: { name: '月光', unique_id: 'moon' },
   user: { ...user, role: 2, _count: { patch_resource: 5 } },

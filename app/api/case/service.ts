@@ -12,9 +12,10 @@ import {
   countActionableMaintenance,
   representedPublisherLinkCaseIds
 } from '~/app/api/patch/resource/maintenance/read'
-import { lockLinkMaintenance } from '~/app/api/patch/resource/maintenance/service'
 import {
   HANDOVER_MESSAGES,
+  readPublisherLeftAt,
+  isResourceTransactionConflict,
   ResourceMutationError
 } from '~/app/api/patch/resource/mutation'
 import { updatePatchAttributes } from '~/app/api/patch/resource/_helper'
@@ -198,56 +199,13 @@ const runCaseOperation = async <T>(
       ? await runCaseTransaction(db, operation)
       : await db.$transaction(operation)
   } catch (error) {
-    if (error instanceof CaseOperationRollbackError) return error.message
+    if (
+      error instanceof CaseOperationRollbackError ||
+      error instanceof ResourceMutationError
+    )
+      return error.message
     throw error
   }
-}
-
-const isRetryableCaseTransactionConflict = (error: unknown) => {
-  const pending = [error]
-  const seen = new Set<unknown>()
-  for (let depth = 0; pending.length && depth < 8; depth += 1) {
-    const current = pending.shift()
-    if (!current || seen.has(current)) continue
-    seen.add(current)
-    if (typeof current !== 'object') continue
-    const details = current as {
-      code?: unknown
-      cause?: unknown
-      originalCode?: unknown
-      kind?: unknown
-      meta?: unknown
-    }
-    if (details.code === 'P2034' || details.code === '40P01') return true
-    if (
-      details.code === 'P2010' &&
-      details.meta &&
-      typeof details.meta === 'object'
-    ) {
-      const adapter = (details.meta as { driverAdapterError?: unknown })
-        .driverAdapterError
-      if (adapter && typeof adapter === 'object') {
-        const cause = (adapter as { cause?: unknown }).cause
-        const state =
-          cause && typeof cause === 'object'
-            ? (cause as { originalCode?: unknown }).originalCode
-            : undefined
-        if (typeof state === 'string' && ['40001', '40P01'].includes(state))
-          return true
-      }
-    }
-    if (
-      details.kind === 'TransactionWriteConflict' &&
-      (details.originalCode === '40001' || details.originalCode === '40P01')
-    ) {
-      return true
-    }
-    if (details.cause) pending.push(details.cause)
-    if (details.originalCode && details.kind === 'TransactionWriteConflict') {
-      pending.push({ code: details.originalCode })
-    }
-  }
-  return false
 }
 
 const waitForCaseTransactionRetry = (milliseconds: number) =>
@@ -268,12 +226,8 @@ const runCaseTransaction = async <T>(
     try {
       return await db.$transaction(operation)
     } catch (error) {
-      if (
-        !isRetryableCaseTransactionConflict(error) ||
-        attempt >= CASE_TRANSACTION_RETRY_COUNT - 1
-      ) {
-        throw error
-      }
+      if (!isResourceTransactionConflict(error)) throw error
+      if (attempt >= CASE_TRANSACTION_RETRY_COUNT - 1) throw error
       await waitForCaseTransactionRetry(20 * (attempt + 1))
     }
   }
@@ -1029,7 +983,13 @@ type TargetRows = {
     patch_id: number
     user_id: number
     status: number
-    patch: { id: number; unique_id: string; name: string } | null
+    updated?: Date
+    patch: {
+      id: number
+      unique_id: string
+      name: string
+      content_limit?: string
+    } | null
   } | null
   shoutbox?: {
     status: number
@@ -1092,7 +1052,10 @@ const loadTarget = async (
         patch_id: true,
         user_id: true,
         status: true,
-        patch: { select: { id: true, unique_id: true, name: true } }
+        updated: true,
+        patch: {
+          select: { id: true, unique_id: true, name: true, content_limit: true }
+        }
       }
     })
     return { targetExists: Boolean(resource), resource }
@@ -2314,6 +2277,13 @@ const loadStaffIds = async (tx: CaseTx) =>
     })
   ).map(({ id }) => id)
 
+type MoveAuthorNotice = {
+  recipient_id: number
+  content: string
+  link: string
+  actor_id: number
+}
+
 const notifyCaseParticipants = async (
   tx: CaseTx,
   row: CaseRow,
@@ -2327,6 +2297,7 @@ const notifyCaseParticipants = async (
     /** False leaves the staff queue out of a staff case's notice (D36). */
     notifyStaff?: boolean
     suppressLinkPublisher?: boolean
+    moveAuthorNotice?: MoveAuthorNotice | null
   } = {}
 ) => {
   const recipients = new Map<
@@ -2381,7 +2352,12 @@ const notifyCaseParticipants = async (
   for (const { user_id } of subscribers) {
     addRecipient(user_id, caseLink(row.id), null, true)
   }
-  if (row.target_type === 'resource' && !row.public) {
+  if (
+    row.target_type === 'resource' &&
+    !row.public &&
+    options.moveAuthorNotice === undefined &&
+    (await readPublisherLeftAt(tx, row.target_id)) === null
+  ) {
     const resource = await tx.patch_resource.findUnique({
       where: { id: row.target_id },
       select: {
@@ -2425,6 +2401,21 @@ const notifyCaseParticipants = async (
     }
   }
   if (suppressedPublisherId !== null) recipients.delete(suppressedPublisherId)
+  // A mandatory adjustment supersedes a follower-only notice. Keep the
+  // legitimate reporter/staff entry when the author is also a handler.
+  const author = options.moveAuthorNotice
+  if (
+    author &&
+    (!recipients.has(author.recipient_id) ||
+      recipients.get(author.recipient_id)?.followerOnly)
+  ) {
+    recipients.set(author.recipient_id, {
+      link: author.link,
+      senderId: null,
+      priority: 1,
+      followerOnly: false
+    })
+  }
   if (!recipients.size) return
   const candidateAccountIds = [
     ...recipients.keys(),
@@ -2435,22 +2426,32 @@ const notifyCaseParticipants = async (
   const existingAccountIds = await lockCaseUsers(tx, candidateAccountIds)
   const data = [...recipients]
     .filter(([recipientId]) => existingAccountIds.has(recipientId))
-    .map(([recipient_id, value]) => ({
-      event_type: value.followerOnly
-        ? ('case-follow' as const)
-        : ('case-update' as const),
-      type: 'system' as const,
-      content:
-        value.followerOnly && options.followerContent
-          ? options.followerContent
-          : content,
-      sender_id:
-        value.senderId !== null && existingAccountIds.has(value.senderId)
-          ? value.senderId
-          : undefined,
-      recipient_id,
-      link: value.link
-    }))
+    .map(([recipient_id, value]) =>
+      author &&
+      recipient_id === author.recipient_id &&
+      value.link === author.link
+        ? {
+            ...author,
+            type: 'system' as const,
+            event_type: 'content-adjusted' as const
+          }
+        : {
+            event_type: value.followerOnly
+              ? ('case-follow' as const)
+              : ('case-update' as const),
+            type: 'system' as const,
+            content:
+              value.followerOnly && options.followerContent
+                ? options.followerContent
+                : content,
+            sender_id:
+              value.senderId !== null && existingAccountIds.has(value.senderId)
+                ? value.senderId
+                : undefined,
+            recipient_id,
+            link: value.link
+          }
+    )
   if (!data.length) return
   await createNotificationBatch(data, tx)
 }
@@ -3118,6 +3119,7 @@ type CloseCaseInput = {
    */
   notifyStaff?: boolean
   suppressLinkPublisher?: boolean
+  moveAuthorNotice?: MoveAuthorNotice | null
 }
 
 /**
@@ -3201,6 +3203,7 @@ export const closeCaseInternal = async (tx: CaseTx, input: CloseCaseInput) => {
       ],
       followerContent: input.followerNotice,
       notifyStaff: input.notifyStaff,
+      moveAuthorNotice: input.moveAuthorNotice,
       suppressLinkPublisher: input.suppressLinkPublisher
     }
   )
@@ -3260,8 +3263,16 @@ const fetchCaseForViewer = async (
   if (!subscription) capabilities.canWithdraw = false
   const relatedOpenCaseIds = admin ? await loadRelatedOpenCaseIds(db, row) : []
   const handedOffFrom = handoffFact?.publisherId ?? null
+  if (admin && summary.target.resource && target.resource) {
+    summary.target.resource.updatedAt = target.resource.updated?.toISOString()
+    const rating = target.resource.patch?.content_limit
+    if (summary.target.resource.patch)
+      summary.target.resource.patch.contentLimit = rating
+    if (summary.target.patch) summary.target.patch.contentLimit = rating
+  }
   const detail: CaseDetail = {
     ...summary,
+    ...(admin ? { revision: row.revision } : {}),
     messages: messagesRows.map((message) =>
       serializeMessage(message, {
         identifyReporter: options.identifyReporter || follower,
@@ -4871,6 +4882,49 @@ export const handleCaseResource = async (
 ): Promise<CaseResourceActionResponse | string> => {
   const db = options.db ?? prisma
   if (adminRole < 3) return '本页面仅管理员可访问'
+  if (input.action === 'move') {
+    const { moveResource, samePatch } = await import(
+      '~/lib/resource/moveService'
+    )
+    const { refreshMovedResources, moveCacheResult } = await import(
+      '~/lib/resource/moveCache'
+    )
+    try {
+      const move = await moveResource(
+        {
+          ...input,
+          reason: 'wrong_patch',
+          closeCase: {
+            mode: 'case_entry',
+            caseId: input.caseId,
+            expectedRevision: input.expectedRevision,
+            note: input.content
+          }
+        },
+        adminId,
+        options
+      )
+      if (move.outcome === 'already_in_target') return samePatch
+      const refreshed = await refreshMovedResources([move]).catch(() => false)
+      const cache = moveCacheResult(refreshed ? [] : [move], adminId)
+      const row = await getCaseById(db, input.caseId)
+      const serialized =
+        row &&
+        (await serializeSummaryForViewer(db, row, adminId, adminRole, true))
+      if (!serialized) return '资源已移动并结案，请刷新查看'
+      return {
+        case: serialized.summary,
+        changed: true,
+        action: 'move',
+        fromPatchId: move.fromPatchId,
+        toPatchId: move.toPatchId,
+        ...cache
+      }
+    } catch (error) {
+      if (error instanceof ResourceMutationError) return error.message
+      throw error
+    }
+  }
   const now = options.now ?? new Date()
   const result = await runCaseOperation(
     db,
@@ -4986,150 +5040,14 @@ export const handleCaseResource = async (
           uniqueId
         }
       }
-      if (
-        initial.kind !== 'resource_wrong_patch' ||
-        !unresolvedStatuses.includes(initial.status as never)
-      ) {
-        return '当前问题不能移动资源'
-      }
-      const targetPatchId = input.targetPatchId
-      if (!targetPatchId) return '移动资源必须提供目标条目'
-      if (targetPatchId === resource.patch_id)
-        return '目标条目必须与当前条目不同'
-      const targetPatch = await tx.patch.findUnique({
-        where: { id: targetPatchId },
-        select: { id: true, unique_id: true, status: true }
-      })
-      if (!targetPatch || targetPatch.status !== 0)
-        return '目标条目不存在或不可用'
-      const fromPatchId = resource.patch_id
-      // Freeze the physical link set before any case locks. A move changes
-      // acquisition context, not the address/version of these slots.
-      const movedLinks = await tx.$queryRaw<
-        { id: number; version: number; storage: string }[]
-      >(Prisma.sql`
-        SELECT l.id, l.version, l.storage FROM patch_resource_link l
-        WHERE l.resource_id=${resource.id} ORDER BY l.id ASC FOR UPDATE OF l
-      `)
-      const linkIds = movedLinks.map((link) => link.id)
-      await lockLinkMaintenance(tx, linkIds)
-      await tx.patch_resource_link_maintenance.updateMany({
-        where: { resource_id: resource.id },
-        data: { patch_id: targetPatchId }
-      })
-      const relatedCases = await tx.$queryRaw<
-        { id: number; target_type: string; target_id: number; status: string }[]
-      >(Prisma.sql`
-        SELECT id, target_type, target_id, status FROM ops_case
-        WHERE (target_type='resource' AND target_id=${resource.id})
-          ${linkIds.length ? Prisma.sql`OR (target_type='link' AND target_id IN (${Prisma.join(linkIds)}))` : Prisma.empty}
-        ORDER BY id ASC FOR UPDATE
-      `)
-      const resourceUpdated = await tx.patch_resource.updateMany({
-        where: { id: resource.id, patch_id: fromPatchId },
-        data: { patch_id: targetPatchId, updated: now }
-      })
-      if (resourceUpdated.count !== 1)
-        rollbackCaseOperation('该资源刚刚被他人处理，请刷新后重试')
-      await tx.patch_resource_access.updateMany({
-        where: { resource_id: resource.id },
-        data: { patch_id: targetPatchId, link_id: null, updated: now }
-      })
-      const linkedCasesUpdated = await tx.ops_case.updateMany({
-        where: { target_type: 'resource', target_id: resource.id },
-        data: { patch_id: targetPatchId, updated: now }
-      })
-      if (linkedCasesUpdated.count === 0)
-        rollbackCaseOperation('该资源刚刚被他人处理，请刷新后重试')
-      if (linkIds.length) {
-        await tx.ops_case.updateMany({
-          where: { target_type: 'link', target_id: { in: linkIds } },
-          data: { patch_id: targetPatchId, updated: now }
-        })
-        for (const linked of relatedCases) {
-          if (
-            linked.target_type !== 'link' ||
-            !unresolvedStatuses.includes(linked.status as never)
-          )
-            continue
-          const context = await readLinkCaseContext(tx, linked.id)
-          const link = movedLinks.find((item) => item.id === linked.target_id)
-          if (
-            !context ||
-            !link ||
-            context.linkId !== link.id ||
-            context.linkVersion !== link.version ||
-            context.resourceId !== resource.id ||
-            context.patchId !== fromPatchId
-          )
-            continue
-          await tx.ops_case_message.create({
-            data: {
-              case_id: linked.id,
-              kind: 'system',
-              author_id: null,
-              event: null,
-              created: now,
-              payload: asInputJson({
-                link_health: { ...context, patchId: targetPatchId },
-                actor_type: 'staff',
-                ...(link.storage === LINK_HEALTH_POLICY.staffStorage
-                  ? {}
-                  : {
-                      from_owner_type: 'publisher',
-                      from_owner_id: resource.user_id
-                    })
-              }),
-              body: '资源已移动，链接事项的条目上下文已同步更新。'
-            }
-          })
-        }
-      }
-      const [fromUniqueId, toUniqueId] = await Promise.all([
-        updatePatchAttributes(fromPatchId, tx),
-        updatePatchAttributes(targetPatchId, tx)
-      ])
-      await tx.admin_log.create({
-        data: {
-          type: 'case_resource_move',
-          user_id: adminId,
-          content: `管理员通过问题 #${initial.id} 移动资源 #${resource.id}（${fromPatchId} -> ${targetPatchId}）`
-        }
-      })
-      const closed = await closeCaseInternal(tx, {
-        caseId: initial.id,
-        expectedStatuses: unresolvedStatuses as CaseStatus[],
-        resolution: 'moved',
-        actorType: 'staff',
-        actorId: adminId,
-        event: 'moved',
-        payload: {
-          resource_id: resource.id,
-          from_patch_id: fromPatchId,
-          to_patch_id: targetPatchId
-        },
-        now
-      })
-      if (!closed.changed) rollbackCaseOperation(closed.reason)
-      return {
-        action: 'move' as const,
-        fromPatchId,
-        toPatchId: targetPatchId,
-        uniqueId: `${fromUniqueId}:${toUniqueId}`
-      }
+      return '不支持该资源操作'
     },
     true
   )
   if (typeof result === 'string') return result
   const row = await getCaseById(db, input.caseId)
   if (!row) return '问题不存在'
-  await invalidateCasePatchCaches(
-    db,
-    result.action === 'move'
-      ? [result.fromPatchId, result.toPatchId]
-      : [result.patchId],
-    true
-  )
+  await invalidateCasePatchCaches(db, [result.patchId], true)
   const serialized = await serializeSummaryForViewer(
     db,
     row,
@@ -5141,10 +5059,7 @@ export const handleCaseResource = async (
   return {
     case: serialized.summary,
     changed: true,
-    action: result.action,
-    ...(result.action === 'move'
-      ? { fromPatchId: result.fromPatchId, toPatchId: result.toPatchId }
-      : {})
+    action: result.action
   }
 }
 

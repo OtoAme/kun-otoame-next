@@ -158,7 +158,8 @@ export const getPatchResource = async (
         patch: {
           select: {
             name: true,
-            unique_id: true
+            unique_id: true,
+            content_limit: true
           }
         },
         user: {
@@ -253,6 +254,8 @@ export const getPatchResource = async (
       userId: resource.user_id,
       patchId: resource.patch_id,
       publisherLeftAt: iso(leftAt.get(resource.id)),
+      patchContentLimit: resource.patch.content_limit,
+      updated: resource.updated.toISOString(),
       created: String(resource.created),
       user: {
         id: resource.user.id,

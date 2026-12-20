@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { resourceMoveSnapshotSchema, resourceMoveTargetSchema } from './admin'
 import {
   CASE_ADMIN_ACTIONS,
   CASE_CONTENT_ACTIONS,
@@ -7,7 +8,6 @@ import {
   CASE_MESSAGE_MIN_LENGTH,
   CASE_OWNER_TYPES,
   CASE_RESOLUTIONS,
-  CASE_RESOURCE_ACTIONS,
   CASE_SEARCH_FIELDS,
   CASE_SITE_TARGET_ID,
   CASE_SORT_FIELDS,
@@ -291,15 +291,25 @@ export const adminCaseMessageHideBodySchema = adminCaseMessageHideSchema.omit({
   caseId: true
 })
 
-export const adminCaseResourceSchema = z.object({
-  caseId: caseIdSchema,
-  action: z.enum(CASE_RESOURCE_ACTIONS),
-  targetPatchId: idSchema.optional(),
+const caseMove = resourceMoveSnapshotSchema
+  .merge(resourceMoveTargetSchema)
+  .extend({
+    action: z.literal('move'),
+    expectedRevision: z.number().int().nonnegative(),
+    content: contentSchema.optional().default('')
+  })
+const caseVisibility = z.object({
+  action: z.enum(['hide', 'restore']),
   content: contentSchema.optional().default('')
 })
-export const adminCaseResourceBodySchema = adminCaseResourceSchema.omit({
-  caseId: true
-})
+export const adminCaseResourceSchema = z.discriminatedUnion('action', [
+  caseMove.extend({ caseId: caseIdSchema }),
+  caseVisibility.extend({ caseId: caseIdSchema })
+])
+export const adminCaseResourceBodySchema = z.discriminatedUnion('action', [
+  caseMove,
+  caseVisibility
+])
 
 export const adminCaseContentSchema = z.object({
   caseId: caseIdSchema,
