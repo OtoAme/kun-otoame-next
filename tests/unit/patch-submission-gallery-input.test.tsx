@@ -280,7 +280,7 @@ const localItem = (
   lastModified: 123,
   displayOrder: 0,
   isNSFW: false,
-  watermark: true,
+  watermark: false,
   status: 'failed' as 'pending' | 'failed',
   error: '上次上传失败',
   ...overrides
@@ -368,7 +368,7 @@ describe('SubmissionGalleryInput staged uploads', () => {
     })
     draftMocks.load.mockResolvedValue([localItem()])
     draftMocks.save.mockResolvedValue(undefined)
-    draftMocks.loadWatermark.mockResolvedValue(true)
+    draftMocks.loadWatermark.mockResolvedValue(false)
     draftMocks.saveWatermark.mockResolvedValue(undefined)
     draftMocks.loadOrder.mockResolvedValue(null)
     draftMocks.saveOrder.mockResolvedValue(undefined)
@@ -438,7 +438,7 @@ describe('SubmissionGalleryInput staged uploads', () => {
         fileName: 'shot.jpg',
         status: 'pending',
         displayOrder: 0,
-        watermark: true
+        watermark: false
       })
     ])
     expect(findButton('上传 1 张截图')).toBeDefined()
@@ -459,7 +459,7 @@ describe('SubmissionGalleryInput staged uploads', () => {
     expect(fetchMocks.formData).toHaveBeenCalledTimes(1)
     expect(
       (fetchMocks.formData.mock.calls[0]?.[1] as FormData).get('watermark')
-    ).toBe('true')
+    ).toBe('false')
 
     await drop([imageFile('second.jpg')])
     await act(async () => {
@@ -468,7 +468,7 @@ describe('SubmissionGalleryInput staged uploads', () => {
         ?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
       await Promise.resolve()
     })
-    expect(draftMocks.saveWatermark).toHaveBeenCalledWith(7, false)
+    expect(draftMocks.saveWatermark).toHaveBeenCalledWith(7, true)
 
     draftMocks.save.mockClear()
     await press(findButton('上传 1 张截图'))
@@ -476,12 +476,144 @@ describe('SubmissionGalleryInput staged uploads', () => {
     expect(fetchMocks.formData).toHaveBeenCalledTimes(2)
     expect(
       (fetchMocks.formData.mock.calls[1]?.[1] as FormData).get('watermark')
-    ).toBe('false')
+    ).toBe('true')
     // The frozen value is persisted before the request leaves, so an
     // interrupted batch retries with what the author chose.
     expect(draftMocks.save.mock.calls[0]?.[1]).toEqual([
-      expect.objectContaining({ fileName: 'second.jpg', watermark: false })
+      expect.objectContaining({ fileName: 'second.jpg', watermark: true })
     ])
+  })
+
+  it.each(['pending', 'failed'] as const)(
+    'freezes the current switch for a single %s card before uploading',
+    async (status) => {
+      draftMocks.load.mockResolvedValue(
+        status === 'pending' ? [] : [localItem({ status })]
+      )
+      const upload = deferred<ReturnType<typeof uploadResponse>>()
+      fetchMocks.formData.mockReturnValue(upload.promise)
+      await render()
+      if (status === 'pending') {
+        await drop([imageFile('retry.jpg')])
+        expect(draftMocks.save).toHaveBeenLastCalledWith(7, [
+          expect.objectContaining({ status: 'pending', watermark: false })
+        ])
+      }
+
+      await press(container().querySelector('input[role="switch"]'))
+      expect(draftMocks.saveWatermark).toHaveBeenCalledWith(7, true)
+      draftMocks.save.mockClear()
+      await press(
+        container().querySelector('button[aria-label="重试上传 retry.jpg"]')
+      )
+
+      expect(draftMocks.save.mock.calls[0]?.[1]).toEqual([
+        expect.objectContaining({ watermark: true, status })
+      ])
+      expect(
+        (fetchMocks.formData.mock.calls[0]?.[1] as FormData).get('watermark')
+      ).toBe('true')
+      expect(draftMocks.save.mock.invocationCallOrder[0]!).toBeLessThan(
+        fetchMocks.formData.mock.invocationCallOrder[0]!
+      )
+      await act(async () => {
+        upload.resolve(uploadResponse(9, 'stable-client-id'))
+        await upload.promise
+      })
+    }
+  )
+
+  it.each(['batch', 'single'])(
+    'does not start a %s upload when saving the watermark snapshot fails',
+    async (mode) => {
+      await render()
+      await press(container().querySelector('input[role="switch"]'))
+      draftMocks.save.mockRejectedValueOnce(new Error('storage unavailable'))
+
+      await press(
+        mode === 'batch'
+          ? findButton('上传 1 张截图')
+          : container().querySelector('button[aria-label="重试上传 retry.jpg"]')
+      )
+
+      expect(fetchMocks.formData).not.toHaveBeenCalled()
+      expect(toastMocks.error).toHaveBeenCalledWith(
+        '保存水印设置失败，未开始上传'
+      )
+      expect(usePatchSubmissionStore.getState().localAssetCount).toBe(1)
+      expect(container().textContent).toContain('上次上传失败')
+
+      fetchMocks.formData.mockResolvedValue(
+        uploadResponse(9, 'stable-client-id')
+      )
+      await press(
+        container().querySelector('button[aria-label="重试上传 retry.jpg"]')
+      )
+      expect(fetchMocks.formData).toHaveBeenCalledTimes(1)
+      expect(
+        (fetchMocks.formData.mock.calls[0]?.[1] as FormData).get('watermark')
+      ).toBe('true')
+      expect(usePatchSubmissionStore.getState().localAssetCount).toBe(0)
+    }
+  )
+
+  it('resets an enabled switch while restoring another submission and ignores its old read', async () => {
+    draftMocks.load.mockResolvedValue([])
+    draftMocks.loadWatermark.mockResolvedValueOnce(true)
+    await render()
+    const control = () =>
+      container().querySelector('input[role="switch"]') as HTMLInputElement
+    expect(control().checked).toBe(true)
+
+    const stored = deferred<boolean>()
+    draftMocks.loadWatermark.mockReturnValueOnce(stored.promise)
+    await act(async () => {
+      usePatchSubmissionStore.setState({ submissionId: 8, gallery: [] })
+    })
+    expect(control().checked).toBe(false)
+    expect(control().disabled).toBe(true)
+
+    await act(async () => {
+      usePatchSubmissionStore.setState({ submissionId: 9, gallery: [] })
+    })
+    await act(async () => {
+      stored.resolve(true)
+      await stored.promise
+    })
+    expect(control().checked).toBe(false)
+    expect(control().disabled).toBe(false)
+
+    await drop([imageFile('next.jpg')])
+    expect(draftMocks.save).toHaveBeenLastCalledWith(9, [
+      expect.objectContaining({ fileName: 'next.jpg', watermark: false })
+    ])
+  })
+
+  it('keeps the first click snapshot while a second upload click arrives during persistence', async () => {
+    const saving = deferred<void>()
+    const upload = deferred<ReturnType<typeof uploadResponse>>()
+    fetchMocks.formData.mockReturnValue(upload.promise)
+    await render()
+    draftMocks.save.mockReturnValueOnce(saving.promise)
+
+    await press(findButton('上传 1 张截图'))
+    await press(container().querySelector('input[role="switch"]'))
+    await press(
+      container().querySelector('button[aria-label="重试上传 retry.jpg"]')
+    )
+    await act(async () => {
+      saving.resolve()
+      await saving.promise
+    })
+
+    expect(fetchMocks.formData).toHaveBeenCalledTimes(1)
+    expect(
+      (fetchMocks.formData.mock.calls[0]?.[1] as FormData).get('watermark')
+    ).toBe('false')
+    await act(async () => {
+      upload.resolve(uploadResponse(9, 'stable-client-id'))
+      await upload.promise
+    })
   })
 
   it('keeps accepting drops while a batch is uploading', async () => {
@@ -515,13 +647,13 @@ describe('SubmissionGalleryInput staged uploads', () => {
 
   it('restores the persisted watermark choice on mount', async () => {
     draftMocks.load.mockResolvedValue([])
-    draftMocks.loadWatermark.mockResolvedValue(false)
+    draftMocks.loadWatermark.mockResolvedValue(true)
     await render()
 
     const control = container().querySelector(
       'input[role="switch"]'
     ) as HTMLInputElement
-    expect(control.checked).toBe(false)
+    expect(control.checked).toBe(true)
 
     await act(async () => {
       control.dispatchEvent(
@@ -530,7 +662,7 @@ describe('SubmissionGalleryInput staged uploads', () => {
       await Promise.resolve()
     })
 
-    expect(draftMocks.saveWatermark).toHaveBeenCalledWith(7, true)
+    expect(draftMocks.saveWatermark).toHaveBeenCalledWith(7, false)
   })
 
   it('deletes the selected cloud rows before dropping the selected local Blobs', async () => {
@@ -692,7 +824,7 @@ describe('SubmissionGalleryInput order synchronization', () => {
     })
     draftMocks.load.mockResolvedValue([])
     draftMocks.save.mockResolvedValue(undefined)
-    draftMocks.loadWatermark.mockResolvedValue(true)
+    draftMocks.loadWatermark.mockResolvedValue(false)
     draftMocks.saveWatermark.mockResolvedValue(undefined)
     draftMocks.loadOrder.mockResolvedValue(null)
     draftMocks.saveOrder.mockResolvedValue(undefined)
@@ -1094,8 +1226,8 @@ describe('SubmissionGalleryInput order synchronization', () => {
   it('lets the drag handle opt out of native touch gestures', async () => {
     await render()
 
-    const handles = [...container().querySelectorAll('button')].filter((button) =>
-      button.getAttribute('aria-label')?.startsWith('拖动排序')
+    const handles = [...container().querySelectorAll('button')].filter(
+      (button) => button.getAttribute('aria-label')?.startsWith('拖动排序')
     )
     expect(handles).toHaveLength(2)
     for (const handle of handles) {
@@ -1203,7 +1335,7 @@ describe('SubmissionGalleryInput concurrent draft writes', () => {
     })
     draftMocks.load.mockResolvedValue([])
     draftMocks.save.mockResolvedValue(undefined)
-    draftMocks.loadWatermark.mockResolvedValue(true)
+    draftMocks.loadWatermark.mockResolvedValue(false)
     draftMocks.saveWatermark.mockResolvedValue(undefined)
     draftMocks.loadOrder.mockResolvedValue(null)
     draftMocks.saveOrder.mockResolvedValue(undefined)
@@ -1487,7 +1619,7 @@ describe('SubmissionGalleryInput draft binding', () => {
     })
     draftMocks.load.mockResolvedValue([])
     draftMocks.save.mockResolvedValue(undefined)
-    draftMocks.loadWatermark.mockResolvedValue(true)
+    draftMocks.loadWatermark.mockResolvedValue(false)
     draftMocks.saveWatermark.mockResolvedValue(undefined)
     draftMocks.loadOrder.mockResolvedValue(null)
     draftMocks.saveOrder.mockResolvedValue(undefined)
@@ -1880,7 +2012,7 @@ describe('SubmissionGalleryInput restore', () => {
     })
     draftMocks.load.mockResolvedValue([])
     draftMocks.save.mockResolvedValue(undefined)
-    draftMocks.loadWatermark.mockResolvedValue(true)
+    draftMocks.loadWatermark.mockResolvedValue(false)
     draftMocks.saveWatermark.mockResolvedValue(undefined)
     draftMocks.loadOrder.mockResolvedValue(null)
     draftMocks.saveOrder.mockResolvedValue(undefined)
@@ -1958,11 +2090,15 @@ describe('SubmissionGalleryInput restore', () => {
     expect(container().textContent).toContain('正在读取本地截图')
     expect(dropzoneMocks.disabled.current).toBe(true)
     expect(findButton('上传 1 张截图')?.hasAttribute('disabled')).toBe(true)
+    expect(
+      (container().querySelector('input[role="switch"]') as HTMLInputElement)
+        .checked
+    ).toBe(false)
     // The preference is not part of the draft, so it never held the gate.
     expect(usePatchSubmissionStore.getState().assetDraftLoaded).toBe(true)
 
     await act(async () => {
-      stored.resolve(false)
+      stored.resolve(true)
       await stored.promise
     })
     await flush()
@@ -1971,21 +2107,19 @@ describe('SubmissionGalleryInput restore', () => {
     expect(
       (container().querySelector('input[role="switch"]') as HTMLInputElement)
         .checked
-    ).toBe(false)
+    ).toBe(true)
   })
 
-  it('falls back to a watermark that is on and says so, without locking the draft', async () => {
+  it('falls back to an unchecked watermark without locking the draft', async () => {
     draftMocks.loadWatermark.mockRejectedValue(new Error('storage is gone'))
 
     await render()
 
-    expect(toastMocks.error).toHaveBeenCalledWith(
-      '水印设置读取失败, 已恢复为默认开启, 请确认'
-    )
+    expect(toastMocks.error).toHaveBeenCalledWith('水印设置读取失败, 请确认')
     expect(
       (container().querySelector('input[role="switch"]') as HTMLInputElement)
         .checked
-    ).toBe(true)
+    ).toBe(false)
     // A preference that could not be read is not a reason to freeze the draft.
     expect(usePatchSubmissionStore.getState().assetDraftLoaded).toBe(true)
     expect(dropzoneMocks.disabled.current).toBe(false)

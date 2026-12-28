@@ -63,7 +63,7 @@ export const clearPatchSubmissionUploadDraft = (submissionId: number) =>
 
 export const loadPatchSubmissionWatermark = async (submissionId: number) => {
   const stored = await storage.getItem<boolean>(watermarkKeyFor(submissionId))
-  return stored ?? true
+  return stored ?? false
 }
 
 export const savePatchSubmissionWatermark = async (

@@ -109,12 +109,13 @@ export const initialRewritePatchData: RewritePatchData = {
 
 const emptyUploadState: Pick<
   StoreState,
-  'newImages' | 'newBanner' | 'newBannerOriginal' | 'galleryOrder'
+  'newImages' | 'newBanner' | 'newBannerOriginal' | 'galleryOrder' | 'watermark'
 > = {
   newImages: [],
   newBanner: null,
   newBannerOriginal: null,
-  galleryOrder: []
+  galleryOrder: [],
+  watermark: false
 }
 
 export const useRewritePatchStore = create<StoreState>((set, get) => ({
@@ -123,7 +124,7 @@ export const useRewritePatchStore = create<StoreState>((set, get) => ({
   newImages: [],
   newBanner: null,
   newBannerOriginal: null,
-  watermark: true,
+  watermark: false,
   galleryOrder: [],
   getData: () => get().data,
   // Opening the edit page always starts a fresh session: files picked in an
@@ -155,7 +156,6 @@ export const useRewritePatchStore = create<StoreState>((set, get) => ({
   resetData: () =>
     set({
       data: initialRewritePatchData,
-      watermark: true,
       ...emptyUploadState
     })
 }))

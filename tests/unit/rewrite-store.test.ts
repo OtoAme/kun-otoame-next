@@ -4,10 +4,13 @@ import {
   useRewritePatchStore
 } from '~/store/rewriteStore'
 
+const initialWatermark = useRewritePatchStore.getState().watermark
+
 const createFile = (name: string) =>
   new File([Buffer.from(name)], name, { type: 'image/avif' })
 
 const seedPendingUploads = (patchId: number) => {
+  useRewritePatchStore.getState().setWatermark(true)
   useRewritePatchStore.setState({
     data: {
       ...initialRewritePatchData,
@@ -36,6 +39,14 @@ describe('rewrite patch store', () => {
     useRewritePatchStore.getState().resetData()
   })
 
+  it('defaults to no watermark and resets an explicit choice with the draft', () => {
+    expect(initialWatermark).toBe(false)
+    expect(useRewritePatchStore.getState().watermark).toBe(false)
+    useRewritePatchStore.getState().setWatermark(true)
+    useRewritePatchStore.getState().resetData()
+    expect(useRewritePatchStore.getState().watermark).toBe(false)
+  })
+
   it('drops pending uploads when a different patch becomes the edit target', () => {
     seedPendingUploads(41)
 
@@ -52,6 +63,7 @@ describe('rewrite patch store', () => {
     expect(state.newBanner).toBeNull()
     expect(state.newBannerOriginal).toBeNull()
     expect(state.galleryOrder).toEqual([])
+    expect(state.watermark).toBe(false)
   })
 
   it('drops pending uploads when the same patch is opened for editing again', () => {
@@ -74,6 +86,7 @@ describe('rewrite patch store', () => {
     expect(state.newBanner).toBeNull()
     expect(state.newBannerOriginal).toBeNull()
     expect(state.galleryOrder).toEqual([])
+    expect(state.watermark).toBe(false)
   })
 
   it('keeps pending uploads through in-place field edits', () => {
@@ -90,6 +103,7 @@ describe('rewrite patch store', () => {
     expect(state.newBanner).not.toBeNull()
     expect(state.newBannerOriginal).not.toBeNull()
     expect(state.galleryOrder).toEqual([900, 'pending-image'])
+    expect(state.watermark).toBe(true)
   })
 
   it('keeps failed screenshots for a retry that never leaves the edit page', () => {
@@ -103,6 +117,7 @@ describe('rewrite patch store', () => {
       ]
     })
 
+    expect(useRewritePatchStore.getState().watermark).toBe(true)
     expect(useRewritePatchStore.getState().newImages).toEqual([
       expect.objectContaining({
         id: 'pending-image',
@@ -124,5 +139,6 @@ describe('rewrite patch store', () => {
     expect(state.newBanner).toBeNull()
     expect(state.newBannerOriginal).toBeNull()
     expect(state.galleryOrder).toEqual([])
+    expect(state.watermark).toBe(false)
   })
 })

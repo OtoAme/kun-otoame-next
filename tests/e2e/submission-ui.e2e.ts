@@ -338,7 +338,7 @@ const cases: Case[] = [
       await createDraft(page)
       const image = await sharp({
         create: {
-          // Larger than the 200x200 watermark overlay: watermark now defaults on,
+          // Larger than the 200x200 watermark overlay when explicitly enabled,
           // and sharp refuses to composite an overlay bigger than the base image.
           // Real screenshots are always larger than this; a sub-200px upload is
           // the unrealistic case.

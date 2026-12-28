@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import localforage from 'localforage'
 import { Card, CardBody, CardHeader, Input } from '@heroui/react'
 import { useCreatePatchStore } from '~/store/editStore'
 import { ClearCreatePatchDraftButton } from './ClearCreatePatchDraftButton'
@@ -21,16 +22,72 @@ import { applySteamOfficialUrlFallback } from '~/utils/externalIds'
 import { useSoftDuplicateConfirmation } from '~/hooks/useSoftDuplicateConfirmation'
 import { ExternalIdConfirmation } from '../components/ExternalIdConfirmation'
 import { ExternalDataResidualWarning } from '../components/ExternalDataResidualWarning'
+import { CREATE_GALLERY_WATERMARK_KEY } from '~/utils/createGalleryDraft'
 import type { CreatePatchRequestData } from '~/store/editStore'
 
 export const CreatePatch = () => {
   const { data, setData, resetData } = useCreatePatchStore()
   const [draftResetKey, setDraftResetKey] = useState(0)
+  const [watermark, setWatermark] = useState(false)
+  const watermarkValue = useRef(false)
+  const watermarkGeneration = useRef(0)
+  const watermarkManuallyChanged = useRef(false)
+  const watermarkRestore = useRef<Promise<void> | null>(null)
   const [errors, setErrors] = useState<
     Partial<Record<keyof CreatePatchRequestData, string>>
   >({})
 
+  useEffect(() => {
+    const generation = watermarkGeneration.current
+    let cancelled = false
+    watermarkRestore.current = (async () => {
+      let restored = false
+      try {
+        const stored = await localforage.getItem<boolean>(
+          CREATE_GALLERY_WATERMARK_KEY
+        )
+        if (typeof stored === 'boolean') restored = stored
+      } catch (error) {
+        console.error('Failed to restore gallery watermark option:', error)
+      }
+      // A late read cannot replace a manual choice or a cleared draft.
+      if (
+        cancelled ||
+        generation !== watermarkGeneration.current ||
+        watermarkManuallyChanged.current
+      ) {
+        return
+      }
+      watermarkValue.current = restored
+      setWatermark(restored)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [draftResetKey])
+
+  const handleWatermarkChange = async (value: boolean) => {
+    watermarkManuallyChanged.current = true
+    watermarkValue.current = value
+    setWatermark(value)
+    try {
+      await localforage.setItem(CREATE_GALLERY_WATERMARK_KEY, value)
+    } catch (error) {
+      console.error('Failed to save gallery watermark option:', error)
+    }
+  }
+
+  const resolveWatermark = async () => {
+    if (!watermarkManuallyChanged.current) await watermarkRestore.current
+    return watermarkValue.current
+  }
+
   const handleDraftCleared = () => {
+    watermarkGeneration.current += 1
+    watermarkValue.current = false
+    watermarkManuallyChanged.current = false
+    watermarkRestore.current = null
+    setWatermark(false)
     setErrors({})
     setDraftResetKey((key) => key + 1)
   }
@@ -149,7 +206,11 @@ export const CreatePatch = () => {
 
           <PatchIntroduction errors={errors.banner} />
 
-          <GalleryInput key={`gallery-${draftResetKey}`} />
+          <GalleryInput
+            key={`gallery-${draftResetKey}`}
+            watermark={watermark}
+            onWatermarkChange={handleWatermarkChange}
+          />
 
           <AliasInput errors={errors.alias} />
 
@@ -190,7 +251,12 @@ export const CreatePatch = () => {
 
           <ContentLimit errors={errors.contentLimit} />
 
-          <PublishButton setErrors={setErrors} />
+          <PublishButton
+            key={`publish-${draftResetKey}`}
+            setErrors={setErrors}
+            watermark={watermark}
+            resolveWatermark={resolveWatermark}
+          />
         </CardBody>
       </Card>
     </form>

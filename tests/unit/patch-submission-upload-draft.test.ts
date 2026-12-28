@@ -88,27 +88,27 @@ describe('patch submission upload draft', () => {
 })
 
 describe('patch submission watermark option', () => {
-  it('defaults to on and keeps an explicit opt-out on its own key', async () => {
-    await expect(loadPatchSubmissionWatermark(7)).resolves.toBe(true)
+  it('defaults to off and keeps an explicit opt-in on its own key', async () => {
+    await expect(loadPatchSubmissionWatermark(7)).resolves.toBe(false)
 
-    await savePatchSubmissionWatermark(7, false)
+    await savePatchSubmissionWatermark(7, true)
 
     expect(localforageMocks.setItem).toHaveBeenCalledWith(
       'submission:7:watermark',
-      false
+      true
     )
-    await expect(loadPatchSubmissionWatermark(7)).resolves.toBe(false)
+    await expect(loadPatchSubmissionWatermark(7)).resolves.toBe(true)
   })
 
   it('is scoped per submission', async () => {
-    await savePatchSubmissionWatermark(7, false)
+    await savePatchSubmissionWatermark(7, true)
 
-    await expect(loadPatchSubmissionWatermark(8)).resolves.toBe(true)
+    await expect(loadPatchSubmissionWatermark(8)).resolves.toBe(false)
   })
 
   it('clears the items, the watermark and the order key together', async () => {
     await savePatchSubmissionUploadDraft(7, [item('pending')])
-    await savePatchSubmissionWatermark(7, false)
+    await savePatchSubmissionWatermark(7, true)
     await savePatchSubmissionGalleryOrder(7, ['server:9'])
 
     await clearPatchSubmissionDraftStorage(7)
@@ -121,7 +121,7 @@ describe('patch submission watermark option', () => {
       'submission:7:order'
     )
     await expect(loadPatchSubmissionUploadDraft(7)).resolves.toEqual([])
-    await expect(loadPatchSubmissionWatermark(7)).resolves.toBe(true)
+    await expect(loadPatchSubmissionWatermark(7)).resolves.toBe(false)
     await expect(loadPatchSubmissionGalleryOrder(7)).resolves.toBeNull()
   })
 })

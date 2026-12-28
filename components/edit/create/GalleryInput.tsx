@@ -14,7 +14,6 @@ import { getGalleryUploadFailedOverlayClass } from '~/utils/galleryCardStyle'
 import {
   CREATE_GALLERY_DRAFT_UPDATED_EVENT,
   CREATE_GALLERY_DRAFT_KEY,
-  CREATE_GALLERY_WATERMARK_KEY,
   saveCreateGalleryDraft,
   type CreateGalleryDraftImage
 } from '~/utils/createGalleryDraft'
@@ -168,10 +167,17 @@ const ItemOverlay = ({
   )
 }
 
-export const GalleryInput = () => {
+interface Props {
+  watermark?: boolean
+  onWatermarkChange?: (value: boolean) => void
+}
+
+export const GalleryInput = ({
+  watermark = false,
+  onWatermarkChange
+}: Props) => {
   const [images, setImages] = useState<GalleryImage[]>([])
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
-  const [watermark, setWatermark] = useState(true)
   const [activeId, setActiveId] = useState<string | null>(null)
 
   const loadStoredImages = useCallback(async () => {
@@ -190,21 +196,7 @@ export const GalleryInput = () => {
   }, [])
 
   useEffect(() => {
-    const loadData = async () => {
-      await loadStoredImages()
-
-      const storedWatermark = await localforage.getItem<boolean>(
-        CREATE_GALLERY_WATERMARK_KEY
-      )
-      if (storedWatermark !== null) {
-        setWatermark(storedWatermark)
-      } else {
-        setWatermark(true)
-        await localforage.setItem(CREATE_GALLERY_WATERMARK_KEY, true)
-      }
-    }
-
-    loadData()
+    void loadStoredImages()
   }, [loadStoredImages])
 
   useEffect(() => {
@@ -273,11 +265,6 @@ export const GalleryInput = () => {
     })
   }
 
-  const handleSetWatermark = async (val: boolean) => {
-    setWatermark(val)
-    await localforage.setItem(CREATE_GALLERY_WATERMARK_KEY, val)
-  }
-
   const onDrop = useCallback(
     (acceptedFiles: File[]) => {
       const newImages: GalleryImage[] = []
@@ -336,7 +323,7 @@ export const GalleryInput = () => {
       <div className="flex items-center justify-between">
         <h2 className="text-xl">游戏画廊 (可选)</h2>
         <div className="flex items-center gap-4">
-          <Switch isSelected={watermark} onValueChange={handleSetWatermark}>
+          <Switch isSelected={watermark} onValueChange={onWatermarkChange}>
             添加水印
           </Switch>
         </div>

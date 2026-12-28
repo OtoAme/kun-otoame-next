@@ -534,6 +534,7 @@ interface DraftContext {
   synchronizingOrder: boolean
   orderFlushPromise: Promise<PatchSubmissionSaveResult> | null
   uploadRunning: boolean
+  uploadStarting: boolean
   queue: SerialTaskQueue
 }
 
@@ -550,6 +551,7 @@ const createDraftContext = (
   synchronizingOrder: false,
   orderFlushPromise: null,
   uploadRunning: false,
+  uploadStarting: false,
   queue: createSerialTaskQueue()
 })
 
@@ -581,9 +583,9 @@ export const SubmissionGalleryInput = forwardRef<SubmissionGalleryHandle>(
       usePatchSubmissionStore()
     const [selected, setSelected] = useState<Set<string>>(new Set())
     const [localUploads, setLocalUploads] = useState<LocalUploadView[]>([])
-    // Watermark defaults on, matching the create page, so screenshots are marked
-    // unless the author opts out.
-    const [watermark, setWatermark] = useState(true)
+    // Watermark defaults off, matching the create page, unless the author
+    // explicitly enables it.
+    const [watermark, setWatermark] = useState(false)
     const [updatingNSFW, setUpdatingNSFW] = useState(false)
     const [deleting, setDeleting] = useState(false)
     const [synchronizingOrder, setSynchronizingOrder] = useState(false)
@@ -779,6 +781,7 @@ export const SubmissionGalleryInput = forwardRef<SubmissionGalleryHandle>(
       // would otherwise stay frozen at the count it had on the way out.
       setSynchronizingOrder(false)
       setDeleting(false)
+      setWatermark(false)
       setUpdatingNSFW(false)
       setActiveDragKey(null)
       setProgress(null)
@@ -813,8 +816,8 @@ export const SubmissionGalleryInput = forwardRef<SubmissionGalleryHandle>(
               error
             )
             if (cancelled) return
-            setWatermark(true)
-            toast.error('水印设置读取失败, 已恢复为默认开启, 请确认')
+            setWatermark(false)
+            toast.error('水印设置读取失败, 请确认')
           }
         )
 
@@ -1359,28 +1362,42 @@ export const SubmissionGalleryInput = forwardRef<SubmissionGalleryHandle>(
 
     /** The switch is frozen into every targeted item before the first request,
      *  so an interrupted batch retries with the value the author chose. */
-    const startUpload = async () => {
+    const startUpload = async (clientAssetIds?: string[]) => {
       const ctx = activeContext.current
-      if (ctx.uploadRunning || ctx.synchronizingOrder) return
+      if (ctx.uploadStarting || ctx.uploadRunning || ctx.synchronizingOrder) {
+        return
+      }
       const targets = ctx.items.filter(
-        (item) => item.status === 'pending' || item.status === 'failed'
+        (item) =>
+          (item.status === 'pending' || item.status === 'failed') &&
+          (!clientAssetIds || clientAssetIds.includes(item.clientAssetId))
       )
       if (!targets.length) return
 
       const targetIds = new Set(targets.map((item) => item.clientAssetId))
+      // Reserve the start before storage yields, so a second click cannot
+      // overwrite this batch's snapshot while it is still being persisted.
+      ctx.uploadStarting = true
       try {
-        await persistDraft(ctx, ({ items }) => ({
-          items: items.map((item) =>
-            targetIds.has(item.clientAssetId) ? { ...item, watermark } : item
+        try {
+          await persistDraft(ctx, ({ items }) => ({
+            items: items.map((item) =>
+              targetIds.has(item.clientAssetId) ? { ...item, watermark } : item
+            )
+          }))
+        } catch (error) {
+          console.error(
+            'Failed to persist submission watermark snapshot',
+            error
           )
-        }))
-      } catch (error) {
-        console.error('Failed to persist submission watermark snapshot', error)
-        if (isCurrent(ctx)) toast.error('保存水印设置失败，未开始上传')
-        return
-      }
+          if (isCurrent(ctx)) toast.error('保存水印设置失败，未开始上传')
+          return
+        }
 
-      await uploadWithSynchronizedOrder(ctx, [...targetIds])
+        await uploadWithSynchronizedOrder(ctx, [...targetIds])
+      } finally {
+        ctx.uploadStarting = false
+      }
     }
 
     const removeLocalUpload = async (clientAssetId: string) => {
@@ -1763,10 +1780,7 @@ export const SubmissionGalleryInput = forwardRef<SubmissionGalleryHandle>(
                                   openLightboxFor(entry.key, openLightbox)
                                 }
                                 onRetry={() =>
-                                  void uploadWithSynchronizedOrder(
-                                    activeContext.current,
-                                    [entry.item!.clientAssetId]
-                                  )
+                                  void startUpload([entry.item!.clientAssetId])
                                 }
                                 onRemove={() =>
                                   void removeLocalUpload(

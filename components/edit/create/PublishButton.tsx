@@ -10,7 +10,6 @@ import toast from 'react-hot-toast'
 import { kunFetchFormData } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import {
-  CREATE_GALLERY_WATERMARK_KEY,
   getCreateGalleryCreatedPatch,
   getCreateGalleryDraft,
   getCreateGalleryRetryItems,
@@ -42,9 +41,16 @@ interface Props {
     SetStateAction<Partial<Record<keyof CreatePatchRequestData, string>>>
   >
   className?: string
+  watermark?: boolean
+  resolveWatermark?: () => Promise<boolean>
 }
 
-export const PublishButton = ({ setErrors, className }: Props) => {
+export const PublishButton = ({
+  setErrors,
+  className,
+  watermark,
+  resolveWatermark
+}: Props) => {
   const router = useRouter()
   const { data, resetData } = useCreatePatchStore()
   const setMoemoepointBalance = useUserStore(
@@ -73,7 +79,7 @@ export const PublishButton = ({ setErrors, className }: Props) => {
     }
   }, [])
 
-  const handleSubmit = async () => {
+  const submit = async (frozenWatermark: boolean) => {
     const persistedPatch = await getCreateGalleryCreatedPatch()
     let publishedPatch = createdPatch ?? persistedPatch
     let createFormData: FormData | null = null
@@ -172,16 +178,12 @@ export const PublishButton = ({ setErrors, className }: Props) => {
       setErrors({})
     }
 
-    setCreating(true)
     const isRetryingCreatedPatch = !!publishedPatch
     toast(
       isRetryingCreatedPatch ? '正在重试上传游戏截图 ...' : '正在发布中 ...'
     )
 
     const galleryImages = await getCreateGalleryDraft()
-    const watermark = await localforage.getItem<boolean>(
-      CREATE_GALLERY_WATERMARK_KEY
-    )
 
     if (!publishedPatch) {
       type CreatePatchResponse = KunResponse<CreatePatchResult>
@@ -199,13 +201,11 @@ export const PublishButton = ({ setErrors, className }: Props) => {
       } catch (error) {
         console.error('Create patch submit failed:', error)
         toast.error('发布失败, 请检查网络后重试')
-        setCreating(false)
         return
       }
 
       if (typeof res === 'string') {
         kunErrorHandler(res, () => {})
-        setCreating(false)
         return
       }
 
@@ -229,7 +229,6 @@ export const PublishButton = ({ setErrors, className }: Props) => {
         await clearCreatePatchDraftFiles()
         toast.success('发布完成, 正在为您跳转到资源介绍页面')
         router.push(`/${publishedPatch.uniqueId}`)
-        setCreating(false)
         return
       }
 
@@ -242,7 +241,7 @@ export const PublishButton = ({ setErrors, className }: Props) => {
       const { uploaded, failed } = await uploadGalleryItems({
         patchId: publishedPatch.patchId,
         items: queueItems,
-        watermark: !!watermark,
+        watermark: frozenWatermark,
         getDisplayOrder: (item, index) => {
           const originalIndex = galleryImages.findIndex(
             (img) => img.id === item.id
@@ -270,7 +269,6 @@ export const PublishButton = ({ setErrors, className }: Props) => {
         toast.error(`${failed.length} 张图片上传失败，请重试后再离开页面`, {
           duration: 8000
         })
-        setCreating(false)
         return
       }
     }
@@ -279,7 +277,22 @@ export const PublishButton = ({ setErrors, className }: Props) => {
     await clearCreatePatchDraftFiles()
     toast.success('发布完成, 正在为您跳转到资源介绍页面')
     router.push(`/${publishedPatch.uniqueId}`)
-    setCreating(false)
+  }
+
+  const handleSubmit = async () => {
+    if (creating) return
+    setCreating(true)
+    try {
+      const frozenWatermark = resolveWatermark
+        ? await resolveWatermark()
+        : (watermark ?? false)
+      await submit(frozenWatermark)
+    } catch (error) {
+      console.error('Publish patch failed:', error)
+      toast.error('发布失败, 请检查网络后重试')
+    } finally {
+      setCreating(false)
+    }
   }
 
   return (
