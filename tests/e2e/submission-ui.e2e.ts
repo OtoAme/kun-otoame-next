@@ -215,6 +215,36 @@ const cases: Case[] = [
     }
   },
   {
+    name: 'typing introduction characters preserves CodeMirror focus and the full text',
+    run: async (page) => {
+      await createDraft(page)
+      const editor = page.locator('.cm-content[contenteditable="true"]').first()
+      await waitVisible(editor, 'submission introduction editor')
+      await editor.fill('')
+      await editor.focus()
+      const introduction = '逐字输入游戏介绍时焦点和完整内容应持续保留。'
+      let expected = ''
+      for (const character of introduction) {
+        await editor.pressSequentially(character, { delay: 30 })
+        expected += character
+        assertTrue(
+          await editor.evaluate(
+            (element) => document.activeElement === element
+          ),
+          `introduction focus was lost after typing ${expected.length} characters`
+        )
+        assertTrue(
+          (await editor.innerText()) === expected,
+          `introduction text was incomplete after typing ${expected.length} characters`
+        )
+      }
+      assertTrue(
+        (await editor.innerText()) === introduction,
+        'the full introduction did not survive sequential typing'
+      )
+    }
+  },
+  {
     name: 'editing the title autosaves to the cloud',
     run: async (page) => {
       await createDraft(page)

@@ -2,12 +2,13 @@
 
 import { KunDualEditorProvider } from '~/components/kun/milkdown/DualEditorProvider'
 import { markdownToText } from '~/utils/markdownToText'
+import type { PatchFormDataSetter } from '~/components/edit/types'
 import type { PatchSubmissionPayload } from '~/types/api/patchSubmission'
 
 interface Props {
   payload: PatchSubmissionPayload
   editable: boolean
-  onChange: (payload: PatchSubmissionPayload) => void
+  onChange: PatchFormDataSetter<PatchSubmissionPayload>
 }
 
 export const SubmissionIntroduction = ({
@@ -23,7 +24,9 @@ export const SubmissionIntroduction = ({
     {editable ? (
       <KunDualEditorProvider
         value={payload.introduction}
-        onChange={(introduction) => onChange({ ...payload, introduction })}
+        onChange={(introduction) =>
+          onChange((current) => ({ ...current, introduction }))
+        }
       />
     ) : (
       <div className="whitespace-pre-wrap rounded-lg bg-content2 p-4 text-sm">

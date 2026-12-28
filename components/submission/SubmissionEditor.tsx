@@ -97,6 +97,7 @@ export const SubmissionEditor = ({ submission }: Props) => {
   const [clearOpen, setClearOpen] = useState(false)
   const [clearing, setClearing] = useState(false)
   const [resetKey, setResetKey] = useState(0)
+  const [hydrationKey, setHydrationKey] = useState(0)
   const [externalFetches, setExternalFetches] = useState(0)
   const [fetchedIds, setFetchedIds] = useState<FetchedExternalIds>(
     submission.fetchedExternalIds ?? {}
@@ -104,6 +105,7 @@ export const SubmissionEditor = ({ submission }: Props) => {
 
   useEffect(() => {
     hydrate(submission)
+    setHydrationKey((key) => key + 1)
     setNameError('')
     setBannerPrompt(null)
     setFetchedIds(submission.fetchedExternalIds ?? {})
@@ -459,6 +461,7 @@ export const SubmissionEditor = ({ submission }: Props) => {
           />
 
           <SubmissionIntroduction
+            key={`${submission.id}-intro-${resetKey}-${hydrationKey}`}
             payload={form}
             editable={editable}
             onChange={update}

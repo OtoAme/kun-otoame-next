@@ -1,19 +1,20 @@
 import { FC, useEffect, useLayoutEffect, useRef } from 'react'
-import { createCodeMirrorState, createCodeMirrorView } from './setup'
+import { isolateHistory } from '@codemirror/commands'
+import { createCodeMirrorView, externalSync } from './setup'
 
 export interface CodemirrorProps {
   markdown: string
-  setCmAPI: (api: { update: (markdown: string) => void }) => void
   onChange: (getString: () => string) => void
 }
 
-export const Codemirror: FC<CodemirrorProps> = ({
-  markdown,
-  setCmAPI,
-  onChange
-}) => {
+export const Codemirror: FC<CodemirrorProps> = ({ markdown, onChange }) => {
   const divRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<ReturnType<typeof createCodeMirrorView>>(null)
+  const onChangeRef = useRef(onChange)
+
+  useLayoutEffect(() => {
+    onChangeRef.current = onChange
+  })
 
   useLayoutEffect(() => {
     if (!divRef.current) {
@@ -22,38 +23,26 @@ export const Codemirror: FC<CodemirrorProps> = ({
 
     const editor = createCodeMirrorView({
       root: divRef.current,
-      onChange,
+      onChange: (getCode) => onChangeRef.current(getCode),
       content: markdown
     })
     editorRef.current = editor
 
-    setCmAPI({
-      update: (markdown: string) => {
-        const state = createCodeMirrorState({
-          onChange,
-          content: markdown
-        })
-        editor.setState(state)
-      }
-    })
-
     return () => {
       editor.destroy()
+      editorRef.current = null
     }
-  }, [onChange, setCmAPI])
+  }, [])
 
   useEffect(() => {
-    if (
-      editorRef.current &&
-      editorRef.current.state.doc.toString() !== markdown
-    ) {
-      const state = createCodeMirrorState({
-        onChange,
-        content: markdown
+    const editor = editorRef.current
+    if (editor && editor.state.doc.toString() !== markdown) {
+      editor.dispatch({
+        changes: { from: 0, to: editor.state.doc.length, insert: markdown },
+        annotations: [externalSync.of(true), isolateHistory.of('full')]
       })
-      editorRef.current.setState(state)
     }
-  }, [markdown, onChange])
+  }, [markdown])
 
   return <div className="flex-1" ref={divRef} />
 }

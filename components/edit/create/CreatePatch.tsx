@@ -204,7 +204,10 @@ export const CreatePatch = () => {
 
           <BannerImage key={`banner-${draftResetKey}`} errors={errors.banner} />
 
-          <PatchIntroduction errors={errors.banner} />
+          <PatchIntroduction
+            key={`intro-${draftResetKey}`}
+            errors={errors.introduction}
+          />
 
           <GalleryInput
             key={`gallery-${draftResetKey}`}

@@ -14,7 +14,7 @@ import {
 } from '@codemirror/language'
 import { lintKeymap } from '@codemirror/lint'
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
-import { EditorState } from '@codemirror/state'
+import { Annotation, EditorState } from '@codemirror/state'
 import {
   crosshairCursor,
   dropCursor,
@@ -27,6 +27,8 @@ import {
 } from '@codemirror/view'
 import { kunCM } from './theme'
 import type { Extension } from '@codemirror/state'
+
+export const externalSync = Annotation.define<boolean>()
 
 const basicSetup: Extension = [
   highlightActiveLineGutter(),
@@ -66,7 +68,11 @@ export const createCodeMirrorState = ({ onChange, content }: StateOptions) => {
       basicSetup,
       markdown(),
       EditorView.updateListener.of((viewUpdate) => {
-        if (viewUpdate.docChanged) {
+        if (
+          viewUpdate.transactions.some(
+            (tr) => tr.docChanged && !tr.annotation(externalSync)
+          )
+        ) {
           const getString = () => viewUpdate.state.doc.toString()
           onChange(getString)
         }

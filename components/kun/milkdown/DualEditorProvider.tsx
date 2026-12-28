@@ -1,6 +1,5 @@
 'use client'
 
-import { useCallback, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { Tab, Tabs } from '@heroui/tabs'
 import { Code, Edit } from 'lucide-react'
@@ -21,27 +20,13 @@ interface Props {
 }
 
 export const KunDualEditorProvider = ({ value, onChange }: Props) => {
-  const [cmAPI, setCmAPI] = useState({
-    update: (_: string) => {}
-  })
-
-  const saveMarkdown = useCallback(
-    (markdown: string) => {
-      onChange(markdown)
-      cmAPI.update(markdown)
-    },
-    [cmAPI, onChange]
-  )
-
-  const onCodemirrorChange = useCallback(
-    (getCode: () => string) => {
-      onChange(getCode())
-    },
-    [onChange]
-  )
-
   return (
-    <Tabs aria-label="Editor options" size="lg" variant="underlined">
+    <Tabs
+      aria-label="Editor options"
+      size="lg"
+      variant="underlined"
+      destroyInactiveTabPanel
+    >
       <Tab
         key="code"
         title={
@@ -53,8 +38,7 @@ export const KunDualEditorProvider = ({ value, onChange }: Props) => {
       >
         <Codemirror
           markdown={value}
-          setCmAPI={setCmAPI}
-          onChange={onCodemirrorChange}
+          onChange={(getCode) => onChange(getCode())}
         />
       </Tab>
 
@@ -67,7 +51,7 @@ export const KunDualEditorProvider = ({ value, onChange }: Props) => {
           </div>
         }
       >
-        <KunEditor valueMarkdown={value} saveMarkdown={saveMarkdown} />
+        <KunEditor valueMarkdown={value} saveMarkdown={onChange} />
       </Tab>
     </Tabs>
   )

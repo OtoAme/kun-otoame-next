@@ -2,19 +2,27 @@
 
 import { useEffect, useRef } from 'react'
 
-import { defaultValueCtx, Editor, rootCtx } from '@milkdown/core'
+import {
+  defaultValueCtx,
+  Editor,
+  editorViewCtx,
+  parserCtx,
+  rootCtx,
+  serializerCtx
+} from '@milkdown/core'
 import { Milkdown, useEditor } from '@milkdown/react'
 import { commonmark } from '@milkdown/preset-commonmark'
 import { gfm } from '@milkdown/preset-gfm'
 import { history } from '@milkdown/plugin-history'
 import { prism, prismConfig } from '@milkdown/plugin-prism'
-import { listener, listenerCtx } from '@milkdown/plugin-listener'
 import { clipboard } from '@milkdown/plugin-clipboard'
 import { indent } from '@milkdown/plugin-indent'
 import { trailing } from '@milkdown/plugin-trailing'
 import { upload, uploadConfig } from '@milkdown/plugin-upload'
 import { automd } from '@milkdown/plugin-automd'
-import { replaceAll } from '@milkdown/utils'
+import { $prose } from '@milkdown/utils'
+import { Plugin } from '@milkdown/prose/state'
+import { closeHistory } from '@milkdown/prose/history'
 import { usePluginViewFactory } from '@prosemirror-adapter/react'
 
 import { remarkDirective } from './plugins/components/remarkDirective'
@@ -89,7 +97,23 @@ export const EditorProvider = ({
   const refreshContentStatus = useKunMilkdownStore(
     (state) => state.data.refreshContentStatus
   )
+  const saveMarkdownRef = useRef(saveMarkdown)
+  const valueMarkdownRef = useRef(valueMarkdown)
+  const activeRef = useRef(true)
+  const externalSyncRef = useRef(false)
   const lastSyncedMarkdownRef = useRef(valueMarkdown)
+
+  useEffect(() => {
+    saveMarkdownRef.current = saveMarkdown
+    valueMarkdownRef.current = valueMarkdown
+  })
+
+  useEffect(() => {
+    activeRef.current = true
+    return () => {
+      activeRef.current = false
+    }
+  }, [])
 
   const pluginViewFactory = usePluginViewFactory()
 
@@ -99,12 +123,6 @@ export const EditorProvider = ({
         ctx.set(rootCtx, root)
         ctx.set(defaultValueCtx, valueMarkdown)
         ctx.set(placeholderCtx.key, placeholder ?? '')
-
-        const listener = ctx.get(listenerCtx)
-        listener.markdownUpdated((_, markdown) => {
-          lastSyncedMarkdownRef.current = markdown
-          saveMarkdown(markdown)
-        })
 
         ctx.set(slash.key, {
           view: pluginViewFactory({
@@ -148,7 +166,26 @@ export const EditorProvider = ({
       .use(commonmark)
       .use(gfm)
       .use(prism)
-      .use(listener)
+      .use(
+        $prose(
+          (ctx) =>
+            new Plugin({
+              view: () => ({
+                update(view, prevState) {
+                  if (
+                    !view.state.doc.eq(prevState.doc) &&
+                    !externalSyncRef.current &&
+                    activeRef.current
+                  ) {
+                    const markdown = ctx.get(serializerCtx)(view.state.doc)
+                    lastSyncedMarkdownRef.current = markdown
+                    saveMarkdownRef.current(markdown)
+                  }
+                }
+              })
+            })
+        )
+      )
       .use(clipboard)
       .use(indent)
       .use(trailing)
@@ -183,13 +220,40 @@ export const EditorProvider = ({
   )
 
   useEffect(() => {
-    if (editor.get() && valueMarkdown !== lastSyncedMarkdownRef.current) {
-      lastSyncedMarkdownRef.current = valueMarkdown
-      requestAnimationFrame(() => {
-        editor.get()?.action(replaceAll(valueMarkdown, true))
+    const applyExternalValue = () => {
+      if (!activeRef.current) return
+      const instance = editor.get()
+      if (!instance) return
+      const markdown = valueMarkdownRef.current
+      if (markdown === lastSyncedMarkdownRef.current) return
+
+      instance.action((ctx) => {
+        const view = ctx.get(editorViewCtx)
+        const doc = ctx.get(parserCtx)(markdown)
+        if (!doc) return
+
+        externalSyncRef.current = true
+        try {
+          view.dispatch(
+            closeHistory(
+              view.state.tr.replaceWith(
+                0,
+                view.state.doc.content.size,
+                doc.content
+              )
+            )
+          )
+          lastSyncedMarkdownRef.current = markdown
+        } finally {
+          externalSyncRef.current = false
+        }
       })
     }
-  }, [editor, editor.loading, refreshContentStatus, valueMarkdown])
+
+    if (!editor.loading && valueMarkdown !== lastSyncedMarkdownRef.current) {
+      queueMicrotask(applyExternalValue)
+    }
+  }, [editor.loading, valueMarkdown, refreshContentStatus])
 
   return (
     <div className="w-full min-h-64" onClick={(e) => e.stopPropagation()}>
