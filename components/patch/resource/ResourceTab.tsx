@@ -1,9 +1,11 @@
 import { Card, CardBody, CardHeader } from '@heroui/card'
 import { Resources } from '~/components/patch/resource/Resource'
-import {
-  PATCH_TAB_CARD_CLASS,
-  PATCH_TAB_SECTION_CLASS
-} from '~/components/patch/tabCardClasses'
+
+// On phones the resource tab drops its outer card so the resource group card
+// is the outermost frame; the other detail tabs keep their card.
+const TAB_CARD_CLASS =
+  'p-1 sm:p-8 max-sm:overflow-visible max-sm:bg-transparent max-sm:p-0 max-sm:shadow-none'
+const TAB_SECTION_CLASS = 'p-4 max-sm:px-0'
 
 interface Props {
   id: number
@@ -12,11 +14,11 @@ interface Props {
 
 export const ResourceTab = ({ id, vndbId }: Props) => {
   return (
-    <Card className={PATCH_TAB_CARD_CLASS}>
-      <CardHeader className={PATCH_TAB_SECTION_CLASS}>
+    <Card className={TAB_CARD_CLASS}>
+      <CardHeader className={TAB_SECTION_CLASS}>
         <h2 className="text-2xl font-medium">资源链接</h2>
       </CardHeader>
-      <CardBody className={PATCH_TAB_SECTION_CLASS}>
+      <CardBody className={TAB_SECTION_CLASS}>
         <div className="space-y-2 text-default-600">
           <p>
             请注意, 本站的 OtomeGame 下载资源和补丁均来自互联网或用户上传,

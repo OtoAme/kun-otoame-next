@@ -9,10 +9,6 @@ import { PatchCompany } from './Company'
 import { Gallery } from '../gallery/Gallery'
 import { PatchOfficialUrl } from './OfficialUrl'
 import { PatchIntroductionContent } from './PatchIntroductionContent'
-import {
-  PATCH_TAB_CARD_CLASS,
-  PATCH_TAB_SECTION_CLASS
-} from '~/components/patch/tabCardClasses'
 
 interface Props {
   intro: PatchIntroduction
@@ -22,8 +18,8 @@ interface Props {
 
 export const IntroductionTab = ({ intro, patchId, uid }: Props) => {
   return (
-    <Card className={PATCH_TAB_CARD_CLASS}>
-      <CardBody className={`${PATCH_TAB_SECTION_CLASS} space-y-6`}>
+    <Card className="p-1 sm:p-8">
+      <CardBody className="p-4 space-y-6">
         <PatchIntroductionContent html={intro.introduction} />
 
         <Gallery images={intro.images} />
