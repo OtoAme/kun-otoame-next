@@ -374,7 +374,11 @@ export const ResourceTabs = ({
       selectedKey={selectedSection}
       onSelectionChange={(key) => setSelectedSection(key as ResourceSection)}
       className="mb-4 scroll-mt-24"
-      classNames={{ panel: 'max-sm:px-0' }}
+      classNames={{
+        base: 'max-sm:w-full',
+        tabList: 'max-sm:w-full',
+        panel: 'max-sm:px-0'
+      }}
     >
       {SUPPORTED_RESOURCE_SECTION.map((section) => {
         const sectionResources = categorizedResources[section]
