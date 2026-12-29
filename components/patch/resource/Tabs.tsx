@@ -56,12 +56,11 @@ import { partitionByPublisherRole } from './resourceGrouping'
 
 type ResourceSection = (typeof SUPPORTED_RESOURCE_SECTION)[number]
 
-// On phones the official and community groups drop their card frame and
-// side padding, so resource cards get the width the frame would take.
-const GROUP_CARD_CLASS =
-  'min-w-0 max-w-full overflow-visible max-sm:bg-transparent max-sm:shadow-none'
-const GROUP_HEADER_CLASS = 'max-sm:px-0'
-const GROUP_BODY_CLASS = 'min-w-0 max-w-full gap-3 overflow-visible max-sm:px-0'
+// On phones the official and community groups keep their card frame with
+// tighter side padding, so resource cards keep more of the narrow width.
+const GROUP_CARD_CLASS = 'min-w-0 max-w-full overflow-visible'
+const GROUP_HEADER_CLASS = 'max-sm:px-2'
+const GROUP_BODY_CLASS = 'min-w-0 max-w-full gap-3 overflow-visible max-sm:px-2'
 
 interface Props {
   vndbId: string
