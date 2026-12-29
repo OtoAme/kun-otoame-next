@@ -27,11 +27,10 @@ vi.mock('~/components/patch/resource/ResourceDownload', () => ({
   ResourceDownload: () => <div data-testid="resource-download" />
 }))
 
-vi.mock('~/components/patch/resource/ResourceShareButton', () => ({
-  ResourceShareButton: () => <div data-testid="resource-share-button" />
-}))
 vi.mock('~/components/case/ReportResourceButton', () => ({
-  ReportResourceButton: () => <div data-testid="report-resource-button" />
+  ReportResourceDialog: ({ isOpen }: { isOpen: boolean }) => (
+    <div data-testid="report-resource-dialog" data-open={String(isOpen)} />
+  )
 }))
 
 vi.mock('~/components/case/ResourceCaseBadge', () => ({
@@ -74,7 +73,9 @@ vi.mock('react-hot-toast', () => ({
 vi.mock('lucide-react', () => ({
   ArrowRightLeft: () => <span data-testid="move-icon" />,
   Edit: () => <span data-testid="edit-icon" />,
+  Flag: () => <span data-testid="flag-icon" />,
   MoreHorizontal: () => <span data-testid="more-icon" />,
+  Share2: () => <span data-testid="share-icon" />,
   Trash2: () => <span data-testid="trash-icon" />
 }))
 
@@ -139,12 +140,23 @@ vi.mock('@heroui/react', () => ({
   DropdownMenu: ({ children }: { children?: React.ReactNode }) => (
     <div role="menu">{children}</div>
   ),
+  DropdownSection: ({ children }: { children?: React.ReactNode }) => (
+    <div role="group">{children}</div>
+  ),
   DropdownTrigger: ({ children }: { children?: React.ReactNode }) => (
     <div>{children}</div>
   ),
   User: ({ name }: { name?: string }) => <div>{name}</div>,
   Tab: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
-  Tabs: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>
+  Tabs: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+  useDisclosure: () => {
+    const [isOpen, setIsOpen] = React.useState(false)
+    return {
+      isOpen,
+      onOpen: () => setIsOpen(true),
+      onClose: () => setIsOpen(false)
+    }
+  }
 }))
 
 const resource: PatchResource = {
@@ -225,27 +237,47 @@ describe('ResourceTabs resource operation visibility', () => {
     vi.resetModules()
   })
 
+  const menuText = (container: HTMLElement) =>
+    container.querySelector('[role="menu"]')?.textContent ?? ''
+
   it.each([
     ['guest', 0, 1],
     ['another ordinary user', 8, 1],
     ['creator without ownership', 8, 2]
-  ])('hides the operation button for a %s', async (_label, uid, role) => {
-    userState.user = { uid, role }
-    const container = await renderTabs()
+  ])(
+    'offers only share and report in the menu for a %s',
+    async (_label, uid, role) => {
+      userState.user = { uid, role }
+      const container = await renderTabs()
 
-    expect(container.querySelector('[aria-label="资源操作"]')).toBeNull()
-    expect(
-      container.querySelector('[data-testid="report-resource-button"]')
-    ).not.toBeNull()
-  })
+      expect(container.querySelector('[aria-label="资源操作"]')).not.toBeNull()
+      expect(menuText(container)).toBe('复制分享链接遇到问题')
+    }
+  )
 
   it.each([
-    ['the resource owner', 7, 1],
-    ['an administrator', 8, 3]
-  ])('shows the operation button for %s', async (_label, uid, role) => {
-    userState.user = { uid, role }
-    const container = await renderTabs()
+    ['the resource owner', 7, 1, '复制分享链接遇到问题编辑删除'],
+    ['an administrator', 8, 3, '复制分享链接遇到问题编辑移动资源删除']
+  ])(
+    'adds management items to the menu for %s',
+    async (_label, uid, role, expected) => {
+      userState.user = { uid, role }
+      const container = await renderTabs()
 
-    expect(container.querySelector('[aria-label="资源操作"]')).not.toBeNull()
+      expect(menuText(container)).toBe(expected)
+    }
+  )
+
+  it('opens the issue dialog from the menu item', async () => {
+    const container = await renderTabs()
+    const dialog = () =>
+      container.querySelector('[data-testid="report-resource-dialog"]')
+    const reportItem = [...container.querySelectorAll('button')].find(
+      (node) => node.textContent === '遇到问题'
+    )
+
+    expect(dialog()?.getAttribute('data-open')).toBe('false')
+    await act(async () => reportItem!.click())
+    expect(dialog()?.getAttribute('data-open')).toBe('true')
   })
 })

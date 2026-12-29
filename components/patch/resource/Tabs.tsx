@@ -11,18 +11,27 @@ import {
   Dropdown,
   DropdownItem,
   DropdownMenu,
+  DropdownSection,
   DropdownTrigger,
   User,
   Tab,
-  Tabs
+  Tabs,
+  useDisclosure
 } from '@heroui/react'
-import { ArrowRightLeft, Edit, MoreHorizontal, Trash2 } from 'lucide-react'
+import {
+  ArrowRightLeft,
+  Edit,
+  Flag,
+  MoreHorizontal,
+  Share2,
+  Trash2
+} from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
 import { ResourceInfo } from './ResourceInfo'
 import { ResourceDownload } from './ResourceDownload'
 import { ResourceCaseBadge } from '~/components/case/ResourceCaseBadge'
-import { ReportResourceButton } from '~/components/case/ReportResourceButton'
-import { ResourceShareButton } from './ResourceShareButton'
+import { ReportResourceDialog } from '~/components/case/ReportResourceButton'
+import { copyResourceShareLink } from './resourceShare'
 import { useResourceLinkHealthUpdates } from './useResourceLinkHealthUpdates'
 import {
   RESOURCE_SECTION_MAP,
@@ -93,7 +102,9 @@ const ResourceCard = ({
   }
   const locked = authorResourceLocked(viewer)
   const exitAction = confirmedExitAction(viewer)
+  const manageAction = canManage && !locked ? exitAction : null
   const { healthUpdateFor, onReported } = useResourceLinkHealthUpdates(resource)
+  const report = useDisclosure()
 
   return (
     <Card
@@ -109,31 +120,43 @@ const ResourceCard = ({
       <CardBody className="min-w-0 max-w-full space-y-2 overflow-visible p-3">
         <div className="flex items-start justify-between gap-x-3 gap-y-1">
           <ResourceInfo resource={resource} />
-          <div className="ms-auto flex shrink-0 items-center gap-1">
-            <ResourceShareButton resource={resource} />
-            <ReportResourceButton
-              resource={resource}
-              patchId={patchId}
-              healthUpdateFor={healthUpdateFor}
-              onReported={onReported}
-              compact
-            />
-            {canManage && !locked && exitAction ? (
-              <Dropdown>
-                <DropdownTrigger>
-                  <Button
-                    data-resource-menu={resource.id}
-                    size="sm"
-                    variant="light"
-                    isIconOnly
-                    isDisabled={editLoading}
-                    isLoading={editLoading}
-                    aria-label="资源操作"
-                  >
-                    <MoreHorizontal className="size-4" />
-                  </Button>
-                </DropdownTrigger>
-                <DropdownMenu aria-label="资源操作">
+          <Dropdown className="min-w-0" placement="bottom-end">
+            <DropdownTrigger>
+              <Button
+                data-resource-menu={resource.id}
+                size="sm"
+                variant="light"
+                isIconOnly
+                isDisabled={editLoading}
+                isLoading={editLoading}
+                aria-label="资源操作"
+                className="ms-auto shrink-0"
+              >
+                <MoreHorizontal className="size-4" />
+              </Button>
+            </DropdownTrigger>
+            <DropdownMenu aria-label="资源操作">
+              <DropdownSection
+                aria-label="分享与反馈"
+                showDivider={Boolean(manageAction)}
+              >
+                <DropdownItem
+                  key="share"
+                  startContent={<Share2 className="size-4" />}
+                  onPress={() => void copyResourceShareLink(resource)}
+                >
+                  复制分享链接
+                </DropdownItem>
+                <DropdownItem
+                  key="report"
+                  startContent={<Flag className="size-4" />}
+                  onPress={report.onOpen}
+                >
+                  遇到问题
+                </DropdownItem>
+              </DropdownSection>
+              {manageAction ? (
+                <DropdownSection aria-label="管理资源">
                   <DropdownItem
                     key="edit"
                     startContent={<Edit className="size-4" />}
@@ -151,24 +174,24 @@ const ResourceCard = ({
                     </DropdownItem>
                   ) : null}
                   <DropdownItem
-                    key={exitAction}
+                    key={manageAction}
                     className={
-                      exitAction === 'delete' ? 'text-danger' : undefined
+                      manageAction === 'delete' ? 'text-danger' : undefined
                     }
-                    color={exitAction === 'delete' ? 'danger' : 'default'}
+                    color={manageAction === 'delete' ? 'danger' : 'default'}
                     startContent={
-                      exitAction === 'delete' ? (
+                      manageAction === 'delete' ? (
                         <Trash2 className="size-4" />
                       ) : undefined
                     }
-                    onPress={() => onDelete(exitAction)}
+                    onPress={() => onDelete(manageAction)}
                   >
-                    {exitAction === 'handover' ? '交由站方维护' : '删除'}
+                    {manageAction === 'handover' ? '交由站方维护' : '删除'}
                   </DropdownItem>
-                </DropdownMenu>
-              </Dropdown>
-            ) : null}
-          </div>
+                </DropdownSection>
+              ) : null}
+            </DropdownMenu>
+          </Dropdown>
         </div>
         {resource.caseSummaries?.length ? (
           <div className="flex flex-wrap gap-2">
@@ -187,6 +210,14 @@ const ResourceCard = ({
               ? undefined
               : (target, focusLinkId) => onEdit(target, focusLinkId)
           }
+        />
+        <ReportResourceDialog
+          resource={resource}
+          patchId={patchId}
+          healthUpdateFor={healthUpdateFor}
+          onReported={onReported}
+          isOpen={report.isOpen}
+          onClose={report.onClose}
         />
       </CardBody>
     </Card>

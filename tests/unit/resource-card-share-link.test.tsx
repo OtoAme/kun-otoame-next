@@ -32,7 +32,7 @@ vi.mock('~/components/patch/resource/ResourceDownload', () => ({
 }))
 
 vi.mock('~/components/case/ReportResourceButton', () => ({
-  ReportResourceButton: () => <div data-testid="report-resource-button" />
+  ReportResourceDialog: () => <div data-testid="report-resource-dialog" />
 }))
 
 vi.mock('~/components/case/ResourceCaseBadge', () => ({
@@ -63,27 +63,6 @@ vi.mock('next/link', () => ({
 
 vi.mock('react-hot-toast', () => ({
   default: { success: vi.fn(), error: vi.fn() }
-}))
-
-vi.mock('@heroui/button', () => ({
-  Button: ({
-    children,
-    onPress,
-    isIconOnly: _isIconOnly,
-    ...props
-  }: {
-    children?: React.ReactNode
-    onPress?: () => void
-    [key: string]: unknown
-  }) => (
-    <button type="button" onClick={onPress} {...props}>
-      {children}
-    </button>
-  )
-}))
-
-vi.mock('@heroui/tooltip', () => ({
-  Tooltip: ({ children }: { children?: React.ReactNode }) => <>{children}</>
 }))
 
 vi.mock('@heroui/react', () => ({
@@ -147,6 +126,9 @@ vi.mock('@heroui/react', () => ({
   DropdownMenu: ({ children }: { children?: React.ReactNode }) => (
     <div role="menu">{children}</div>
   ),
+  DropdownSection: ({ children }: { children?: React.ReactNode }) => (
+    <div role="group">{children}</div>
+  ),
   DropdownTrigger: ({ children }: { children?: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -158,7 +140,8 @@ vi.mock('@heroui/react', () => ({
   }: {
     children?: React.ReactNode
     selectedKey?: string
-  }) => <div data-selected-section={selectedKey}>{children}</div>
+  }) => <div data-selected-section={selectedKey}>{children}</div>,
+  useDisclosure: () => ({ isOpen: false, onOpen: vi.fn(), onClose: vi.fn() })
 }))
 
 const patchResource: PatchResource = {
@@ -209,7 +192,7 @@ describe('unified resource card links and deep-link section resolution', () => {
   it('generates the same concise ?resourceId= path across frontend share and admin/site jumps', async () => {
     const { kunMoyuMoe } = await import('~/config/moyu-moe')
     const { resourceShareLink } = await import(
-      '~/components/patch/resource/ResourceShareButton'
+      '~/components/patch/resource/resourceShare'
     )
     const { cardPageHref } = await import(
       '~/components/dashboard/official-mirror/merge/mergeDisplay'
@@ -262,18 +245,28 @@ describe('unified resource card links and deep-link section resolution', () => {
 
     const toast = (await import('react-hot-toast')).default
     const { kunMoyuMoe } = await import('~/config/moyu-moe')
-    const { ResourceShareButton } = await import(
-      '~/components/patch/resource/ResourceShareButton'
-    )
+    const { ResourceTabs } = await import('~/components/patch/resource/Tabs')
     const container = dom.window.document.getElementById('root')!
     root = createRoot(container)
 
     await act(async () => {
-      root!.render(<ResourceShareButton resource={patchResource} />)
+      root!.render(
+        <ResourceTabs
+          vndbId="v1"
+          patchId={30}
+          resources={[patchResource]}
+          setEditResource={vi.fn()}
+          onOpenEdit={vi.fn()}
+          onOpenMove={vi.fn()}
+          onOpenDelete={vi.fn()}
+          selectedSection="patch"
+          setSelectedSection={vi.fn()}
+        />
+      )
     })
 
-    const button = container.querySelector(
-      '[aria-label="复制分享链接"]'
+    const button = [...container.querySelectorAll('button')].find(
+      (node) => node.textContent === '复制分享链接'
     ) as HTMLButtonElement
     button.focus()
 

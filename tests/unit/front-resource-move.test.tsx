@@ -43,9 +43,6 @@ vi.mock('~/components/patch/resource/ResourceCreateAction', () => ({
 vi.mock('~/components/patch/resource/ResourceInfo', () => ({
   ResourceInfo: () => null
 }))
-vi.mock('~/components/patch/resource/ResourceShareButton', () => ({
-  ResourceShareButton: () => null
-}))
 vi.mock('~/components/patch/resource/ResourceDownload', () => ({
   ResourceDownload: () => {
     React.useEffect(
@@ -58,7 +55,7 @@ vi.mock('~/components/patch/resource/ResourceDownload', () => ({
   }
 }))
 vi.mock('~/components/case/ReportResourceButton', () => ({
-  ReportResourceButton: () => null
+  ReportResourceDialog: () => null
 }))
 vi.mock('~/components/case/ResourceCaseBadge', () => ({
   ResourceCaseBadge: () => null
@@ -94,6 +91,9 @@ vi.mock('@heroui/react', () => {
     DropdownItem: Button,
     Dropdown: 'div',
     DropdownMenu: 'menu',
+    DropdownSection: ({ children }: React.PropsWithChildren) => (
+      <div>{children}</div>
+    ),
     DropdownTrigger: 'div',
     Card: 'section',
     CardBody: 'div',
@@ -352,7 +352,7 @@ describe('front resource menu', () => {
       resource.publisherLeftAt = left
       await open()
       expect(container.querySelector('menu')?.textContent).toBe(
-        '编辑移动资源删除'
+        '复制分享链接遇到问题编辑移动资源删除'
       )
       expect(modal().closest('menu')).toBeNull()
       expect(mocks.get).toHaveBeenCalledWith('/admin/resource/move', {

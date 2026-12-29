@@ -18,7 +18,6 @@ import {
   useDisclosure
 } from '@heroui/react'
 import { Flag } from 'lucide-react'
-import { Tooltip } from '@heroui/tooltip'
 import toast from 'react-hot-toast'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { useUserStore } from '~/store/userStore'
@@ -56,8 +55,12 @@ interface Props {
   onReported?: (view: LinkHealthMutationResponse['link']) => void
   /** Page projection for the current read. Labels and the report panel use it. */
   healthUpdateFor?: (linkId: number) => LinkHealthSummary | null
-  /** 窄屏只显示图标 + Tooltip。 */
-  compact?: boolean
+}
+
+interface DialogProps extends Props {
+  isOpen: boolean
+  /** The caller owns the open state, e.g. a card menu item opens the dialog. */
+  onClose: () => void
 }
 
 type TargetSelection = 'resource' | `link:${number}` | ''
@@ -77,19 +80,23 @@ const linkLabel = (link: PatchResourceLink, index: number): string => {
  * 的报告投票；D34/D40 的事项行与原样继承；指南现象不出现提交按钮。关闭
  * 对话框不保存草稿；服务器拒绝时保留输入。
  */
-export const ReportResourceButton = ({
+export const ReportResourceDialog = ({
   resource,
   patchId,
   onReported,
   healthUpdateFor,
-  compact = false
-}: Props) => {
+  isOpen,
+  onClose
+}: DialogProps) => {
   const { user } = useUserStore((state) => state)
-  const { isOpen, onOpen, onClose } = useDisclosure()
   const login = useDisclosure()
   const uploads = useCaseImageUploads()
   const [step, setStep] = useState<1 | 2>(1)
-  const [target, setTarget] = useState<TargetSelection>('')
+  const [chosenTarget, setTarget] = useState<TargetSelection>('')
+  // 单链接的资源默认选中那条链接，界面仍显示当前所选目标。
+  const target: TargetSelection =
+    chosenTarget ||
+    (resource.links.length === 1 ? selectionForLink(resource.links[0]) : '')
   const [phenomenonKey, setPhenomenonKey] = useState('')
   const [content, setContent] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -219,14 +226,6 @@ export const ReportResourceButton = ({
     resetAll()
   }
 
-  const handleOpen = () => {
-    // 单链接的资源默认选中那条链接，界面仍显示当前所选目标。
-    if (resource.links.length === 1) {
-      setTarget(selectionForLink(resource.links[0]))
-    }
-    onOpen()
-  }
-
   const handleBack = () => {
     setStep(1)
     setPhenomenonKey('')
@@ -288,27 +287,8 @@ export const ReportResourceButton = ({
       ? '网站管理员，预计 3 天内首次回应'
       : `${staffHandled ? '网站管理员' : '资源发布者'}，预计 7 天内首次回应`
 
-  const reportButton = (
-    <Button
-      size="sm"
-      variant="light"
-      startContent={!compact ? <Flag className="size-4" /> : undefined}
-      isIconOnly={compact}
-      aria-label={compact ? '遇到问题' : undefined}
-      onPress={handleOpen}
-    >
-      {compact ? <Flag className="size-4" /> : '遇到问题'}
-    </Button>
-  )
-
   return (
     <>
-      {compact ? (
-        <Tooltip content="遇到问题">{reportButton}</Tooltip>
-      ) : (
-        reportButton
-      )}
-
       <Modal isOpen={isOpen} onClose={handleClose} scrollBehavior="inside">
         <ModalContent>
           <ModalHeader className="flex flex-col gap-1">
@@ -521,6 +501,24 @@ export const ReportResourceButton = ({
         onOpenChange={login.onOpenChange}
         action="报告问题"
       />
+    </>
+  )
+}
+
+export const ReportResourceButton = (props: Props) => {
+  const { isOpen, onOpen, onClose } = useDisclosure()
+
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="light"
+        startContent={<Flag className="size-4" />}
+        onPress={onOpen}
+      >
+        遇到问题
+      </Button>
+      <ReportResourceDialog {...props} isOpen={isOpen} onClose={onClose} />
     </>
   )
 }

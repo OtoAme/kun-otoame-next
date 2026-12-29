@@ -449,7 +449,10 @@ async function publisherFlows(browser: Browser, token: string, ids: Ids) {
       await page.getByText('已交由站方维护，你仍可在个人主页查看发布记录').waitFor()
       await handedCard.waitFor()
       assert.equal(await groupOf(page, handover.resourceId), 'community')
-      assert.equal(await handedCard.getByRole('button', { name: '资源操作', exact: true }).count(), 0)
+      await handedCard.getByRole('button', { name: '资源操作', exact: true }).click()
+      await page.getByRole('menuitem', { name: '遇到问题', exact: true }).waitFor()
+      assert.equal(await page.getByRole('menuitem', { name: /编辑|移动资源|交由站方维护|删除/ }).count(), 0)
+      await page.keyboard.press('Escape')
       assert.equal(await page.getByRole('link', { name: '查看发布记录' }).getAttribute('href'), `/user/${ids.authorId}/resource`)
       assert.equal(writes, 2)
       const state = (await pool.query('SELECT user_id,publisher_left_at FROM patch_resource WHERE id=$1', [handover.resourceId])).rows[0]

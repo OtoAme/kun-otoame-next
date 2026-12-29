@@ -943,7 +943,7 @@ describe('case entry buttons', () => {
       await openFeedback(container)
       await pickRadio(container, 'resource_wrong_patch')
 
-      expect(container.textContent).toContain('点「遇到问题」')
+      expect(container.textContent).toContain('「⋯」并选「遇到问题」')
       expect(container.textContent).toContain('发在了错误的条目下')
       expect(container.querySelector('textarea')).toBeNull()
       expect(findButton(container, '提交')).toBeUndefined()
