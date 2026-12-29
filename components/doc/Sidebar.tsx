@@ -26,7 +26,7 @@ export const KunSidebar = ({ tree }: Props) => {
 
   return (
     <div className="kun-scroll-nav">
-      <aside className="fixed hidden md:block top-32 h-[calc(100dvh-256px)] w-64 bg-background">
+      <aside className="kun-starfield-clear fixed hidden md:block top-32 h-[calc(100dvh-256px)] w-64 bg-background">
         <div className="flex flex-col h-full px-4 overflow-scroll border-r border-default-200 scrollbar-hide bg-background">
           <Link color="foreground" href="/doc" className="my-3 text-xl">
             目录

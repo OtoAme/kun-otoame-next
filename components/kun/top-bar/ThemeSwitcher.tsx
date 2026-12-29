@@ -8,7 +8,14 @@ import {
   KUN_SELECTABLE_SITE_THEMES,
   KUN_SITE_THEME_REGISTRY
 } from '~/constants/theme'
+import type { KunStarfieldMode } from '~/constants/starfield'
 import { useKunSiteTheme } from '~/hooks/useKunSiteTheme'
+import { useKunStarfield } from '~/hooks/useKunStarfield'
+import {
+  StarfieldBackgroundIcon,
+  StarfieldOffIcon,
+  StarfieldOverlayIcon
+} from './StarfieldModeIcons'
 import { useMounted } from '~/hooks/useMounted'
 import { cn } from '~/utils/cn'
 
@@ -30,6 +37,18 @@ const displayModeOptions: DisplayModeOption[] = [
   { id: DisplayMode.system, label: '跟随系统', icon: SunMoon }
 ]
 
+interface StarfieldModeOption {
+  id: KunStarfieldMode
+  label: string
+  icon: ComponentType<{ className?: string }>
+}
+
+const starfieldModeOptions: StarfieldModeOption[] = [
+  { id: 'overlay', label: '叠加', icon: StarfieldOverlayIcon },
+  { id: 'background', label: '背景', icon: StarfieldBackgroundIcon },
+  { id: 'off', label: '关闭', icon: StarfieldOffIcon }
+]
+
 const siteThemeOptions = KUN_SELECTABLE_SITE_THEMES.map((id) => ({
   ...KUN_SITE_THEME_REGISTRY[id],
   id
@@ -46,6 +65,7 @@ const isDisplayMode = (value: unknown): value is DisplayMode => {
 export const ThemeSwitcher = () => {
   const { theme: displayMode, setTheme: setDisplayMode } = useTheme()
   const { theme: siteTheme, setTheme: setSiteTheme } = useKunSiteTheme()
+  const { mode: starfieldMode, setMode: setStarfieldMode } = useKunStarfield()
   const [isOpen, setIsOpen] = useState(false)
   const isMounted = useMounted()
 
@@ -150,9 +170,41 @@ export const ThemeSwitcher = () => {
                     })}
                   </div>
                 </section>
+
+                <section className="flex flex-col gap-2">
+                  <div className="flex items-baseline gap-2 text-sm font-medium text-foreground">
+                    星空
+                    <span className="text-xs font-normal text-default-500">
+                      仅深色模式显示
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {starfieldModeOptions.map((option) => {
+                      const selected = option.id === starfieldMode
+                      const Icon = option.icon
+
+                      return (
+                        <Button
+                          key={option.id}
+                          size="sm"
+                          variant={selected ? 'flat' : 'light'}
+                          color={selected ? 'primary' : 'default'}
+                          className="h-10 min-w-0 flex-col gap-1 px-1"
+                          aria-pressed={selected}
+                          onPress={() => setStarfieldMode(option.id)}
+                        >
+                          <Icon className="size-4 shrink-0" />
+                          <span className="max-w-full truncate text-xs">
+                            {option.label}
+                          </span>
+                        </Button>
+                      )
+                    })}
+                  </div>
+                </section>
               </div>
             ) : (
-              <div className="h-[132px] w-full" />
+              <div className="h-[236px] w-full" />
             )}
           </div>
         )}

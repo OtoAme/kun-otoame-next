@@ -59,7 +59,7 @@ export default async function Kun({ params }: Props) {
   return (
     <div className="flex w-full">
       <KunBreadcrumbTitle routeKey={`/doc/${url}`} title={frontmatter.title} />
-      <div className="w-full lg:w-[calc(100%-16rem)] px-3 sm:px-6">
+      <div className="kun-starfield-mask w-full lg:w-[calc(100%-16rem)] px-3 sm:px-6">
         <BlogHeader frontmatter={frontmatter} />
         <article className="kun-prose">
           <CustomMDX source={content} />

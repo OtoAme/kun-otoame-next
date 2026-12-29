@@ -367,3 +367,111 @@ describe('site theme cookie helpers', () => {
     expect(serializeKunSiteThemeCookie('touchgal')).not.toContain('Secure')
   })
 })
+
+describe('starfield layer contract', () => {
+  const readSource = (path: string) =>
+    readFileSync(resolve(process.cwd(), path), 'utf8')
+  const themesCss = readSource('styles/themes.css')
+  const zIndexOf = (selector: RegExp) =>
+    Number(
+      themesCss.match(
+        new RegExp(`${selector.source}\\s*{[^}]*z-index:\\s*(\\d+)`)
+      )?.[1]
+    )
+
+  it('shows the canvas only in dark mode when the starfield is not off', () => {
+    expect(themesCss).toMatch(/\.kun-starfield\s*{[^}]*display:\s*none/)
+    expect(themesCss).toMatch(/\.kun-starfield\s*{[^}]*pointer-events:\s*none/)
+    expect(themesCss).toMatch(/\.kun-starfield\s*{[^}]*position:\s*fixed/)
+    expect(themesCss).toMatch(
+      /html\.dark:not\(\[data-kun-starfield='off'\]\)\s*\.kun-starfield\s*{[^}]*display:\s*block/
+    )
+  })
+
+  it('layers background mode under the content and overlay mode above it', () => {
+    const themeBackground = zIndexOf(/\.kun-theme-background/)
+    const background = zIndexOf(/\n\.kun-starfield/)
+    const overlay = zIndexOf(
+      /html\.dark\[data-kun-starfield='overlay'\]\s*\.kun-starfield/
+    )
+    // Content containers in the site and preview shells use `relative z-10`.
+    const content = 10
+
+    expect(themeBackground).toBe(0)
+    expect(background).toBeGreaterThan(themeBackground)
+    expect(background).toBeLessThan(content)
+    expect(overlay).toBeGreaterThan(content)
+    expect(themesCss).toMatch(/\.kun-layout-shell\s*{[^}]*isolation:\s*isolate/)
+  })
+
+  it('mounts the canvas inside the site and preview shells only', () => {
+    for (const layout of [
+      'app/(site)/layout.tsx',
+      'app/(preview)/layout.tsx'
+    ]) {
+      const source = readSource(layout)
+      const background = source.indexOf('kun-theme-background')
+      const canvas = source.indexOf('<KunStarfield />')
+      const content = source.indexOf('className="relative z-10')
+
+      expect(source.indexOf('kun-layout-shell')).toBeLessThan(background)
+      expect(background).toBeLessThan(canvas)
+      expect(canvas).toBeLessThan(content)
+      expect(source).toContain('<StarfieldScript />')
+      expect(source).toContain('data-kun-starfield={starfieldMode}')
+    }
+
+    expect(readSource('app/(dashboard)/layout.tsx')).not.toContain(
+      'KunStarfield'
+    )
+  })
+
+  it('masks the doc body column only in dark background mode', () => {
+    const maskRules = [
+      ...themesCss.matchAll(
+        /^([^\n{}]*\.kun-starfield-mask[^\n{}]*){([^}]*)}/gm
+      )
+    ]
+
+    expect(maskRules).toHaveLength(1)
+    expect(maskRules[0][1].trim()).toBe(
+      "html.dark[data-kun-starfield='background'] .kun-starfield-mask"
+    )
+    expect(maskRules[0][2]).toMatch(
+      /background-color:\s*hsl\(var\(--heroui-background\)\)/
+    )
+    expect(maskRules[0][2]).not.toContain('box-shadow')
+
+    const docPage = readSource('app/(site)/doc/[...slug]/page.tsx')
+    expect(docPage).toMatch(
+      /className="kun-starfield-mask w-full lg:w-\[calc\(100%-16rem\)\][^"]*"/
+    )
+    expect(docPage.match(/kun-starfield-mask/g)).toHaveLength(1)
+  })
+
+  it('clears the doc sidebar background only in dark background mode', () => {
+    const clearRules = [
+      ...themesCss.matchAll(
+        /^((?:[^\n{}]*\.kun-starfield-clear[^\n{}]*\n?)+){([^}]*)}/gm
+      )
+    ]
+
+    expect(clearRules).toHaveLength(1)
+    expect(
+      clearRules[0][1]
+        .split(',')
+        .map((selector) => selector.trim())
+        .filter(Boolean)
+    ).toEqual([
+      "html.dark[data-kun-starfield='background'] .kun-starfield-clear",
+      "html.dark[data-kun-starfield='background'] .kun-starfield-clear > div"
+    ])
+    expect(clearRules[0][2].trim()).toBe('background-color: transparent;')
+
+    const sidebar = readSource('components/doc/Sidebar.tsx')
+    expect(sidebar).toMatch(
+      /<aside className="kun-starfield-clear fixed hidden md:block[^"]*"/
+    )
+    expect(sidebar.match(/kun-starfield-clear/g)).toHaveLength(1)
+  })
+})

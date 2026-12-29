@@ -39,6 +39,52 @@ html[data-kun-theme='otoame'] .kun-footer-brand .kun-brand-wordmark {
   transition: opacity 180ms ease;
 }
 
+/*
+ * Dark-mode starfield canvas. Hidden in light mode and when switched off.
+ * `background` sits above .kun-theme-background and below the z-10 content
+ * container; `overlay` covers the content. Both stay inside the isolated
+ * .kun-layout-shell, so HeroUI popovers, menus, modals and toasts rendered
+ * outside the shell remain above the canvas.
+ */
+.kun-starfield {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: none;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  pointer-events: none;
+}
+
+html.dark:not([data-kun-starfield='off']) .kun-starfield {
+  display: block;
+}
+
+html.dark[data-kun-starfield='overlay'] .kun-starfield {
+  z-index: 20;
+}
+
+/*
+ * Background mode only: the doc body column takes the page background color
+ * and hides the stars behind it; the doc sidebar and page index beside it
+ * keep showing them.
+ */
+html.dark[data-kun-starfield='background'] .kun-starfield-mask {
+  background-color: hsl(var(--heroui-background));
+}
+
+/*
+ * Background mode only: the fixed doc sidebar drops its own background so
+ * the stars show through it. Its border and layout stay unchanged.
+ */
+html.dark[data-kun-starfield='background'] .kun-starfield-clear,
+html.dark[data-kun-starfield='background'] .kun-starfield-clear > div {
+  background-color: transparent;
+}
+
 .kun-top-bar {
   transition:
     background-color 180ms ease,

@@ -2,11 +2,18 @@ import { cookies } from 'next/headers'
 import { preconnect, prefetchDNS } from 'react-dom'
 import { PreviewProviders } from './providers'
 import { SiteThemeScript } from '~/components/kun/theme/SiteThemeScript'
+import { StarfieldScript } from '~/components/kun/theme/StarfieldScript'
+import { KunStarfield } from '~/components/kun/theme/KunStarfield'
 import {
   DEFAULT_KUN_SITE_THEME,
   KUN_SITE_THEME_STORAGE_KEY,
   isKunEnabledSiteTheme
 } from '~/constants/theme'
+import {
+  KUN_STARFIELD_STORAGE_KEY,
+  isKunStarfieldMode,
+  resolveKunStarfieldMode
+} from '~/constants/starfield'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import type { Metadata, Viewport } from 'next'
 import '~/styles/index.css'
@@ -42,6 +49,9 @@ export default async function PreviewRoot({
   const rawSiteTheme = cookieStore.get(KUN_SITE_THEME_STORAGE_KEY)?.value
   const hasServerTheme = isKunEnabledSiteTheme(rawSiteTheme)
   const siteTheme = hasServerTheme ? rawSiteTheme : DEFAULT_KUN_SITE_THEME
+  const rawStarfieldMode = cookieStore.get(KUN_STARFIELD_STORAGE_KEY)?.value
+  const hasServerStarfieldMode = isKunStarfieldMode(rawStarfieldMode)
+  const starfieldMode = resolveKunStarfieldMode(rawStarfieldMode)
 
   preconnect(kunMoyuMoe.domain.imageBed)
   prefetchDNS(kunMoyuMoe.domain.imageBed)
@@ -51,10 +61,13 @@ export default async function PreviewRoot({
       lang="zh-Hans"
       data-kun-theme={siteTheme}
       data-kun-theme-source={hasServerTheme ? 'server' : undefined}
+      data-kun-starfield={starfieldMode}
+      data-kun-starfield-source={hasServerStarfieldMode ? 'server' : undefined}
       suppressHydrationWarning
     >
       <head>
         <SiteThemeScript />
+        <StarfieldScript />
       </head>
       <body>
         <PreviewProviders>
@@ -63,6 +76,7 @@ export default async function PreviewRoot({
               className="kun-theme-background pointer-events-none"
               aria-hidden
             />
+            <KunStarfield />
             <div className="relative z-10 mx-auto w-full max-w-7xl">
               <div
                 data-admin-preview-content

@@ -43,6 +43,7 @@ describe('logout cookie and revocation truth', () => {
         })
       }
       expect(response.cookies.get('kun-site-theme')).toBeUndefined()
+      expect(response.cookies.get('kun-starfield')).toBeUndefined()
       expect(response.cookies.get('kun-resource-access-token')).toBeUndefined()
       expect(mocks.revoke).toHaveBeenCalledTimes(
         status === 'authenticated' ? 1 : 0
@@ -75,6 +76,7 @@ describe('logout cookie and revocation truth', () => {
         'kun-galgame-patch-moe-2fa-token',
         'kun-resource-access-token',
         'kun-site-theme',
+        'kun-starfield',
         'dashboard_sidebar_state',
         'kun-patch-setting-store|state|data|kunNsfwEnable',
         'kun-patch-setting-store|state|data|kunBlockedTagIds'
