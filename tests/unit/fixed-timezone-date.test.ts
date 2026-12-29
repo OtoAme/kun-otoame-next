@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatChinaDateTime } from '~/utils/fixedTimezoneDate'
+import { formatChinaDate, formatChinaDateTime } from '~/utils/fixedTimezoneDate'
 
 describe('formatChinaDateTime', () => {
   it('formats a UTC instant in Asia/Shanghai regardless of the host timezone', () => {
@@ -24,5 +24,22 @@ describe('formatChinaDateTime', () => {
 
   it('keeps the UTC+8 offset across a year boundary', () => {
     expect(formatChinaDateTime('2025-12-31T16:00:00Z')).toBe('2026/01/01 00:00')
+  })
+})
+
+describe('formatChinaDate', () => {
+  it('formats the UTC+8 calendar day with dashes', () => {
+    expect(formatChinaDate('2026-08-26T15:59:59Z')).toBe('2026-08-26')
+    expect(formatChinaDate('2026-08-26T16:00:00Z')).toBe('2026-08-27')
+  })
+
+  it('reads the server Date#toString text used for resource created times', () => {
+    expect(
+      formatChinaDate('Fri Sep 11 2026 13:01:26 GMT+0800 (China Standard Time)')
+    ).toBe('2026-09-11')
+  })
+
+  it('returns null instead of throwing on an unparsable value', () => {
+    expect(formatChinaDate('not-a-date')).toBeNull()
   })
 })

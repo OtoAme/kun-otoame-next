@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@heroui/react'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
 import { ChevronDown, ChevronUp, Download } from 'lucide-react'
-import { formatTimeDifference } from '~/utils/time'
+import { resourceDateItems } from './resourceDates'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { ResourceLikeButton } from './ResourceLike'
 import { isOpenAccessDeadline, ResourceDownloadCard } from './DownloadCard'
@@ -30,8 +30,6 @@ import type { LinkHealthSummary, LinkHealthView } from '~/types/api/linkHealth'
 interface Props {
   resource: PatchResource
   preview?: boolean
-  /** Opens the existing resource editor; a link id focuses its address field. */
-  onEdit?: (resource: PatchResource, focusLinkId?: number) => void
   /** When the parent owns「遇到问题」, hide the copy on the user/download row. */
   hideReportButton?: boolean
   healthUpdateFor?: (linkId: number) => LinkHealthSummary | null
@@ -53,7 +51,6 @@ type RestoreState = {
 export const ResourceDownload = ({
   resource,
   preview = false,
-  onEdit,
   hideReportButton = false,
   healthUpdateFor: healthUpdateForProp,
   onHealthResult: onHealthResultProp
@@ -103,6 +100,24 @@ export const ResourceDownload = ({
   const brokenKey = brokenLinks.map((link) => link.id).join(',')
   const snapshotId = readSnapshotId(resource)
   const [brokenOpen, setBrokenOpen] = useState(hasRevealedBroken)
+  const showBrokenFold = brokenLinks.length > 0 && Boolean(brokenFold)
+  // On-screen order: working links, the broken-link fold, then broken links
+  // while unfolded. A link gets a divider only when the next item is a link.
+  const onScreen: (number | 'fold')[] = [
+    ...resource.links
+      .filter((link) => projectedHealth(link)?.health !== 'broken')
+      .map((link) => link.id),
+    ...(showBrokenFold ? (['fold'] as const) : []),
+    ...(brokenOpen || !showBrokenFold ? brokenLinks.map((link) => link.id) : [])
+  ]
+  const dividedLinkIds = new Set(
+    onScreen.filter(
+      (item, index): item is number =>
+        item !== 'fold' &&
+        index + 1 < onScreen.length &&
+        onScreen[index + 1] !== 'fold'
+    )
+  )
   const previousBrokenKey = useRef<string | null>(null)
   const previousSnapshot = useRef(snapshotId)
   useEffect(() => {
@@ -336,7 +351,6 @@ export const ResourceDownload = ({
         preview={preview}
         healthUpdate={healthUpdateFor(link.id)}
         onHealthResult={publishHealth}
-        onRelink={onEdit ? (target) => onEdit(resource, target.id) : undefined}
         {...(restoredLink
           ? {
               restoredLink,
@@ -349,70 +363,91 @@ export const ResourceDownload = ({
     )
   }
 
+  const title = resource.name || (resource.note ? '资源备注' : '')
+  const dates = resourceDateItems(resource.created, resource.updated)
+
   return (
     <div className="min-w-0 space-y-2">
-      {resource.note ? (
-        <div className="w-full">
-          <div className="flex flex-col">
-            <h3 className="font-medium">
-              {resource.name ? resource.name : '资源备注'}
-            </h3>
-            <p className="text-sm text-default-500">
-              该补丁资源创建于 {formatTimeDifference(resource.created)}
+      <div className="w-full">
+        {/* Title 16px semibold, note 14px, meta 12px. The note keeps the
+            prose colour because users are asked to read it closely. */}
+        <div className="flex flex-col gap-0.5">
+          {title ? (
+            <h3 className="text-base font-semibold leading-snug">{title}</h3>
+          ) : null}
+          {dates.length ? (
+            // Each date stays whole, so a narrow card moves the second one
+            // to its own line instead of splitting it.
+            <p className="flex flex-wrap gap-x-1.5 text-xs text-default-500">
+              {dates.map((item, index) => (
+                <span key={item.label} className="whitespace-nowrap">
+                  {index > 0 ? (
+                    <span aria-hidden="true" className="me-1.5">
+                      ·
+                    </span>
+                  ) : null}
+                  {item.label}{' '}
+                  <time dateTime={item.dateTime} className="tabular-nums">
+                    {item.date}
+                  </time>
+                </span>
+              ))}
             </p>
-          </div>
+          ) : null}
+        </div>
 
-          <div className="relative mt-2">
-            <div
-              ref={noteContentRef}
-              className={`kun-prose max-w-none overflow-hidden transition-all duration-300 ease-in-out`}
-              style={{
-                maxHeight: isNoteExpanded ? '' : `${COLLAPSED_HEIGHT_PX}px`
-              }}
-            >
+        {resource.note ? (
+          <>
+            <div className="relative mt-2">
               <div
-                dangerouslySetInnerHTML={{
-                  __html: note
+                ref={noteContentRef}
+                className={`kun-prose max-w-none overflow-hidden text-sm transition-all duration-300 ease-in-out`}
+                style={{
+                  maxHeight: isNoteExpanded ? '' : `${COLLAPSED_HEIGHT_PX}px`
                 }}
-              />
+              >
+                <div
+                  dangerouslySetInnerHTML={{
+                    __html: note
+                  }}
+                />
+              </div>
+
+              {isNoteOverflowing && !isNoteExpanded && (
+                <div className="absolute bottom-0 left-0 w-full h-12 bg-gradient-to-t from-content1 to-transparent" />
+              )}
             </div>
 
-            {isNoteOverflowing && !isNoteExpanded && (
-              <div className="absolute bottom-0 left-0 w-full h-12 bg-gradient-to-t from-content1 to-transparent" />
+            {isNoteOverflowing && (
+              <Button
+                variant="light"
+                color="primary"
+                className="px-2 py-1 mt-1 text-sm"
+                onPress={() => setIsNoteExpanded(!isNoteExpanded)}
+              >
+                {isNoteExpanded ? (
+                  <>
+                    <ChevronUp className="mr-1 size-4" />
+                    收起备注
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="mr-1 size-4" />
+                    展开全部备注
+                  </>
+                )}
+              </Button>
             )}
-          </div>
-
-          {isNoteOverflowing && (
-            <Button
-              variant="light"
-              color="primary"
-              className="px-2 py-1 mt-1 text-sm"
-              onPress={() => setIsNoteExpanded(!isNoteExpanded)}
-            >
-              {isNoteExpanded ? (
-                <>
-                  <ChevronUp className="mr-1 size-4" />
-                  收起备注
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="mr-1 size-4" />
-                  展开全部备注
-                </>
-              )}
-            </Button>
-          )}
-        </div>
-      ) : (
-        <p>{resource.name}</p>
-      )}
+          </>
+        ) : null}
+      </div>
 
       <div className="flex justify-between">
         <KunUser
           user={resource.user}
           userProps={{
             name: resource.user.name,
-            description: `${formatTimeDifference(resource.created)} • 已发布资源 ${resource.user.patchCount} 个`,
+            description: `已发布资源 ${resource.user.patchCount} 个`,
             avatarProps: {
               showFallback: true,
               src: resource.user.avatar,
@@ -449,7 +484,10 @@ export const ResourceDownload = ({
       </div>
 
       {showLinks[resource.id] && (
-        <div className="grid min-w-0 gap-3">
+        // Links read as one list: extra room above the first one, and a dashed
+        // divider between neighbouring links. Broken links are ordered after
+        // the others, so neighbours are worked out above, not with CSS.
+        <div className="grid min-w-0 gap-3 pt-2">
           {currentRestoreState?.error && (
             <p role="alert" className="text-sm text-danger">
               {currentRestoreState.error}
@@ -459,18 +497,19 @@ export const ResourceDownload = ({
           {resource.links.map((link) => {
             const broken = projectedHealth(link)?.health === 'broken'
             const collapsed = broken && !brokenOpen
+            const divided = !collapsed && dividedLinkIds.has(link.id)
             return (
               <div
                 key={link.id}
                 hidden={collapsed}
-                className={`min-w-0 max-w-full border-t border-default-100 pt-3 ${broken ? 'order-2' : 'order-1'}`}
+                className={`min-w-0 max-w-full ${broken ? 'order-2' : 'order-1'} ${divided ? 'border-b border-dashed border-default-200 pb-3' : ''}`}
               >
                 {renderLinkCard(link)}
               </div>
             )
           })}
 
-          {brokenLinks.length > 0 && brokenFold ? (
+          {showBrokenFold ? (
             <Button
               variant="bordered"
               className="order-1 h-auto justify-start whitespace-normal border-dashed py-2.5 text-left text-sm text-default-500"

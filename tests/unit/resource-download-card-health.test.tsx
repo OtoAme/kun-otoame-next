@@ -384,17 +384,19 @@ describe('ResourceDownloadCard link health (04/10)', () => {
         button.getAttribute('aria-label') === text
     )
 
-  it('always shows the health label and only offers 报告失效 after credentials are revealed', async () => {
+  it('always shows the size and health chips and never a per-link report entry', async () => {
     const hidden = await mount(
       <ResourceDownloadCard resource={resource} link={healthLink()} />
     )
-    expect(hidden.textContent).toContain('正常 · 2 GB')
-    expect(
-      hidden.querySelector('button[aria-label="正常，查看检测详情"]')
-    ).not.toBeNull()
-    expect(hidden.querySelector('.kun-link-health-dot')).not.toBeNull()
+    expect(hidden.textContent).toContain('2 GB')
+    const status = hidden.querySelector(
+      'button[aria-label="正常，查看检测详情"]'
+    )
+    expect(status?.textContent).toBe('正常')
+    expect(status?.querySelector('.kun-link-health-dot')).not.toBeNull()
     expect(findButton(hidden, '报告失效')).toBeUndefined()
 
+    // Failure reports go through the card menu's「遇到问题」, also once revealed.
     const shown = await mount(
       <ResourceDownloadCard
         resource={resource}
@@ -402,47 +404,64 @@ describe('ResourceDownloadCard link health (04/10)', () => {
         restoredLink={accessedLink}
       />
     )
-    expect(findButton(shown, '报告失效')).not.toBeUndefined()
+    expect(findButton(shown, '报告失效')).toBeUndefined()
   })
 
-  it.each(['user', 'touchgal'])('offers a signed-in non-owner inspection of an unrevealed %s link', async (storage) => {
+  it.each(['user', 'touchgal'])(
+    'offers a signed-in non-owner inspection of an unrevealed %s link',
+    async (storage) => {
+      const container = await mount(
+        <ResourceDownloadCard
+          resource={resource}
+          link={healthLink({
+            storage,
+            capabilities: {
+              ownerActions: [],
+              resolveActions: [],
+              canCheck: true,
+              canEdit: false
+            }
+          })}
+        />
+      )
+      expect(findButton(container, '检测链接')).not.toBeUndefined()
+      for (const action of ['我已核实可用', '确认失效', '补链', '报告失效'])
+        expect(findButton(container, action)).toBeUndefined()
+      expect(mocks.kunFetchPost).not.toHaveBeenCalled()
+      await act(async () => {
+        findButton(container, '检测链接')!.click()
+      })
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull()
+      expect(mocks.kunFetchPost).not.toHaveBeenCalled()
+    }
+  )
+
+  it('hides unsupported detection despite an old quark result and leaves editing to the card menu', async () => {
     const container = await mount(
       <ResourceDownloadCard
         resource={resource}
         link={healthLink({
-          storage,
-          capabilities: { ownerActions: [], resolveActions: [], canCheck: true, canEdit: false }
-        })}
-      />
-    )
-    expect(findButton(container, '检测链接')).not.toBeUndefined()
-    for (const action of ['我已核实可用', '确认失效', '补链', '报告失效'])
-      expect(findButton(container, action)).toBeUndefined()
-    expect(mocks.kunFetchPost).not.toHaveBeenCalled()
-    await act(async () => { findButton(container, '检测链接')!.click() })
-    expect(container.querySelector('[role="dialog"]')).not.toBeNull()
-    expect(mocks.kunFetchPost).not.toHaveBeenCalled()
-  })
-
-  it('hides unsupported detection despite an old quark result and keeps the separate edit entry', async () => {
-    const onRelink = vi.fn()
-    const container = await mount(
-      <ResourceDownloadCard
-        resource={resource}
-        link={healthLink({
-          capabilities: { ownerActions: [], resolveActions: [], canCheck: false, canEdit: true },
+          capabilities: {
+            ownerActions: [],
+            resolveActions: [],
+            canCheck: false,
+            canEdit: true
+          },
           latestCheck: {
-            verdict: 'available', provider: 'quark', reason: 'share_available', failed: false,
-            checkedAt: '2026-10-09T00:00:00.000Z', attemptedAt: '2026-10-09T00:00:00.000Z', stale: true
+            verdict: 'available',
+            provider: 'quark',
+            reason: 'share_available',
+            failed: false,
+            checkedAt: '2026-10-09T00:00:00.000Z',
+            attemptedAt: '2026-10-09T00:00:00.000Z',
+            stale: true
           }
         })}
-        onRelink={onRelink}
       />
     )
     expect(findButton(container, '检测链接')).toBeUndefined()
     expect(findButton(container, '获取下载链接')).not.toBeUndefined()
-    await act(async () => { findButton(container, '补链')!.click() })
-    expect(onRelink).toHaveBeenCalledTimes(1)
+    expect(findButton(container, '补链')).toBeUndefined()
     expect(mocks.kunFetchPost).not.toHaveBeenCalled()
   })
 
@@ -467,7 +486,8 @@ describe('ResourceDownloadCard link health (04/10)', () => {
     )
     const text = container.textContent ?? ''
     expect(text).toContain('获取下载链接')
-    expect(text).toContain('疑似失效 · 2 GB')
+    expect(text).toContain('疑似失效')
+    expect(text).toContain('2 GB')
     expect(text).toContain('夸克网盘')
     expect(text).toContain('检测端可访问')
     expect(text).toContain('近期 3 人报告问题')
@@ -493,7 +513,6 @@ describe('ResourceDownloadCard link health (04/10)', () => {
   })
 
   it('keeps acquisition on folded broken links and still shows capability-driven actions', async () => {
-    const onRelink = vi.fn()
     const container = await mount(
       <ResourceDownloadCard
         resource={resource}
@@ -507,21 +526,17 @@ describe('ResourceDownloadCard link health (04/10)', () => {
             canEdit: true
           }
         })}
-        onRelink={onRelink}
       />
     )
     const text = container.textContent ?? ''
     expect(text).toContain('获取下载链接')
-    expect(text).toContain('已失效 · 2 GB')
+    expect(text).toContain('已失效')
+    expect(text).toContain('2 GB')
     expect(text).not.toContain('该链接已失效，暂不提供获取')
     expect(text).toContain('近期 4 人报告问题')
     expect(findButton(container, '报告失效')).toBeUndefined()
-
-    // 补链走既有编辑入口（定位地址栏），不直接写
-    await act(async () => {
-      findButton(container, '补链')!.click()
-    })
-    expect(onRelink).toHaveBeenCalledTimes(1)
+    // Relinking goes through the card menu's「编辑」, not a per-link button.
+    expect(findButton(container, '补链')).toBeUndefined()
     // 未确认前没有任何写请求
     expect(mocks.kunFetchPost).not.toHaveBeenCalled()
 
@@ -547,57 +562,6 @@ describe('ResourceDownloadCard link health (04/10)', () => {
         action: 'verify'
       }
     )
-  })
-
-  it('submits the quick report with the weak-evidence acknowledgement and merges the response', async () => {
-    mocks.kunFetchPost.mockResolvedValue({
-      ...mutationResponse({ health: 'suspect', recentReportCount: 4 }),
-      report: 'recorded',
-      weight: 0.5,
-      caseId: 12,
-      maintenance: { event: 'opened', publisherNotified: true }
-    })
-    const container = await mount(
-      <ResourceDownloadCard
-        resource={resource}
-        link={healthLink()}
-        restoredLink={accessedLink}
-      />
-    )
-    await act(async () => {
-      findButton(container, '报告失效')!.click()
-    })
-
-    const dialog = container.querySelector('[role="dialog"]')!
-    await act(async () => {
-      ;[...dialog.querySelectorAll<HTMLInputElement>('input[type="radio"]')]
-        .find((radio) => radio.value === 'unreachable')!
-        .click()
-    })
-    expect(findButton(dialog as HTMLElement, '提交')!.disabled).toBe(true)
-
-    await act(async () => {
-      dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click()
-    })
-    await act(async () => {
-      findButton(dialog as HTMLElement, '提交')!.click()
-    })
-    await act(async () => {})
-
-    expect(mocks.kunFetchPost).toHaveBeenCalledWith(
-      '/patch/resource/link/report',
-      {
-        patchId: 7,
-        resourceId: 11,
-        linkId: 21,
-        linkVersion: 3,
-        reason: 'unreachable',
-        networkAcknowledged: true
-      }
-    )
-    expect(dialog.textContent).toContain('已记录一次报告。已通知发布者。')
-    expect(dialog.textContent).not.toContain('归属方')
-    expect(dialog.textContent).not.toContain('已合并')
   })
 
   it('surfaces the named 409 and never silently refresh-resubmits check', async () => {
@@ -1052,7 +1016,9 @@ describe('RUI-02 one projection drives display, basis and buttons', () => {
         })}
       />
     )
-    expect(container.textContent).toContain('已失效 · 2 GB')
+    expect(
+      container.querySelector('button[aria-label="已失效，查看检测详情"]')
+    ).not.toBeNull()
     expect(container.textContent).not.toContain('该链接已失效，暂不提供获取')
     expect(findButton(container, '获取下载链接')).not.toBeUndefined()
   })
@@ -1393,7 +1359,11 @@ describe('read-snapshot provenance for credentials and mutations', () => {
         links: [
           healthLink({
             version: 9,
-            maintenance: { revision: 8, restriction: 'stopped', resumesAt: null }
+            maintenance: {
+              revision: 8,
+              restriction: 'stopped',
+              resumesAt: null
+            }
           })
         ]
       }
@@ -1413,7 +1383,9 @@ describe('read-snapshot provenance for credentials and mutations', () => {
     )
     await act(async () => {})
     expect(mocks.kunFetchPost).not.toHaveBeenCalled()
-    expect(mocks.kunFetchGet).toHaveBeenCalledWith('/patch/resource', { patchId: 7 })
+    expect(mocks.kunFetchGet).toHaveBeenCalledWith('/patch/resource', {
+      patchId: 7
+    })
     expect(onHealthResult).not.toHaveBeenCalled()
 
     mocks.kunFetchGet.mockResolvedValue([

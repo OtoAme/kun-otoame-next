@@ -13,6 +13,15 @@ interface Props {
   link: PatchResourceHealthLink
 }
 
+// Chip tint per health, matching the dot colours in styles/index.css.
+const HEALTH_CHIP_CLASS: Record<PatchResourceHealthLink['health'], string> = {
+  ok: 'bg-success/15 text-success-700 dark:text-success',
+  suspect: 'bg-warning/20 text-warning-700 dark:text-warning',
+  disputed: 'bg-secondary/20 text-secondary-700 dark:text-secondary',
+  broken: 'bg-danger/15 text-danger-600 dark:text-danger'
+}
+
+/** Health status chip of one link; pressing it opens the detection details. */
 export const LinkHealthDot = ({ link }: Props) => {
   const label = LINK_HEALTH_LABELS[link.health]
 
@@ -25,19 +34,18 @@ export const LinkHealthDot = ({ link }: Props) => {
     >
       <PopoverTrigger>
         <Button
-          isIconOnly
           size="sm"
           radius="full"
-          variant="light"
           disableRipple
           aria-label={`${label}，查看检测详情`}
-          className="!size-6 !min-w-0 bg-transparent p-0 text-inherit data-[hover=true]:bg-transparent"
+          className={`h-6 min-w-0 gap-1.5 px-2 text-tiny ${HEALTH_CHIP_CLASS[link.health]}`}
         >
           <span
-            className="kun-link-health-dot"
+            className="kun-link-health-dot !size-1.5"
             data-health={link.health}
             {...(isHollowOk(link) ? { 'data-hollow': 'true' } : {})}
           />
+          {label}
         </Button>
       </PopoverTrigger>
       <PopoverContent>

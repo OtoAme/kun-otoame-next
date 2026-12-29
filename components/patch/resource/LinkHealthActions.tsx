@@ -11,7 +11,7 @@ import {
   useDisclosure
 } from '@heroui/react'
 import { Tooltip } from '@heroui/tooltip'
-import { PenLine, ScanSearch } from 'lucide-react'
+import { ScanSearch } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { kunFetchPost } from '~/utils/kunFetch'
 import type { PatchResourceLink } from '~/types/api/patch'
@@ -37,12 +37,10 @@ interface Props {
   patchId: number
   resourceId: number
   link: PatchResourceLink
-  /** 补链 opens the existing resource editor focused at this link's address. */
-  onRelink?: () => void
   onChanged?: (view: LinkHealthMutationResponse['link']) => void
   /**
-   * `maintain` sits on the health row (检测 / 补链).
-   * `decide` is the dashed 处理 strip (核实 / 确认失效 / 判定).
+   * `maintain` is the 检测 icon on the link's chip row.
+   * `decide` is the 处理 strip (核实 / 确认失效 / 判定).
    */
   group: 'maintain' | 'decide'
 }
@@ -56,7 +54,6 @@ export const LinkHealthActions = ({
   patchId,
   resourceId,
   link,
-  onRelink,
   onChanged,
   group
 }: Props) => {
@@ -79,8 +76,7 @@ export const LinkHealthActions = ({
     return null
   }
   const { capabilities } = health
-  const canRelink = Boolean(capabilities.canEdit && onRelink)
-  const hasMaintain = capabilities.canCheck || canRelink
+  const hasMaintain = capabilities.canCheck
   const hasDecide =
     capabilities.ownerActions.length > 0 ||
     capabilities.resolveActions.length > 0
@@ -149,38 +145,22 @@ export const LinkHealthActions = ({
   return (
     <>
       {group === 'maintain' ? (
-        <div className="flex items-center gap-0.5">
-          {capabilities.canCheck && (
-            <Tooltip content={linkHealthActionLabel({ kind: 'check' })}>
-              <Button
-                size="sm"
-                variant="light"
-                isIconOnly
-                aria-label={linkHealthActionLabel({ kind: 'check' })}
-                className="shrink-0"
-                onPress={() => openConfirm({ kind: 'check' })}
-              >
-                <ScanSearch className="size-4" />
-              </Button>
-            </Tooltip>
-          )}
-          {canRelink && (
-            <Tooltip content="补链">
-              <Button
-                size="sm"
-                variant="light"
-                isIconOnly
-                aria-label="补链"
-                className="shrink-0"
-                onPress={onRelink}
-              >
-                <PenLine className="size-4" />
-              </Button>
-            </Tooltip>
-          )}
-        </div>
+        // 32px tap target laid out at the 24px chip height, so the icon stays
+        // centred on the first chip line.
+        <Tooltip content={linkHealthActionLabel({ kind: 'check' })}>
+          <Button
+            size="sm"
+            variant="light"
+            isIconOnly
+            aria-label={linkHealthActionLabel({ kind: 'check' })}
+            className="-my-1 shrink-0"
+            onPress={() => openConfirm({ kind: 'check' })}
+          >
+            <ScanSearch className="size-4" />
+          </Button>
+        </Tooltip>
       ) : (
-        <div className="flex flex-wrap items-center gap-2 border-t border-dashed border-default-200 pt-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-[11px] font-medium tracking-wide text-default-400">
             处理
           </span>

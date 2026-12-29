@@ -382,8 +382,7 @@ export const ReportResourceDialog = ({
 
                 {destination?.type === 'link_report' && selectedLink && (
                   // 按 真实目标+版本+固定原因 记面板实例：切换现象（强/弱证据）
-                  // 或换链接时整面板重建，reason 与网络确认、提交状态不串台；
-                  // 链接旁快捷入口（自选 reason）不受影响
+                  // 或换链接时整面板重建，reason 与网络确认、提交状态不串台
                   <LinkReportPanel
                     key={`${selectedLink.id}:${
                       readLinkHealth(selectedLink)?.version ?? 'legacy'

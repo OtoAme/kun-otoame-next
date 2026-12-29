@@ -18,3 +18,17 @@ const CHINA_DATE_TIME_FORMATTER = new Intl.DateTimeFormat('zh-CN', {
 /** 按 Asia/Shanghai 格式化到分钟, 形如 `2026/08/27 08:00`。 */
 export const formatChinaDateTime = (value: string | number | Date) =>
   CHINA_DATE_TIME_FORMATTER.format(new Date(value))
+
+const CHINA_DATE_FORMATTER = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+})
+
+/** 按 Asia/Shanghai 格式化到日, 形如 `2026-08-27`; 无法解析时返回 null。 */
+export const formatChinaDate = (value: string | number | Date) => {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return null
+  return CHINA_DATE_FORMATTER.format(date).replaceAll('/', '-')
+}

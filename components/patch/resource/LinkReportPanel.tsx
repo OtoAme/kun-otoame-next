@@ -43,8 +43,9 @@ interface Props {
 const WEAK_REASON: LinkReportReason = 'unreachable'
 
 /**
- * Shared failure-report vote (modules 04 + 05 quick entry): one weighted
- * reason, optional weak-evidence network acknowledgement. It never infers
+ * Failure-report vote of the「遇到问题」dialog: one weighted reason (fixed by
+ * the chosen phenomenon, or picked here when no `reason` is given), optional
+ * weak-evidence network acknowledgement. It never infers
  * eligibility — guests get the login guide and missing versions only hint a
  * refresh; the server makes every final call.
  */

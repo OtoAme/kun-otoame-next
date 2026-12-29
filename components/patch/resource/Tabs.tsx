@@ -27,9 +27,8 @@ import {
   Trash2
 } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
-import { ResourceInfo } from './ResourceInfo'
+import { ResourceInfo, ResourceStatusChips } from './ResourceInfo'
 import { ResourceDownload } from './ResourceDownload'
-import { ResourceCaseBadge } from '~/components/case/ResourceCaseBadge'
 import { ReportResourceDialog } from '~/components/case/ReportResourceButton'
 import { copyResourceShareLink } from './resourceShare'
 import { useResourceLinkHealthUpdates } from './useResourceLinkHealthUpdates'
@@ -127,7 +126,7 @@ const ResourceCard = ({
     >
       <CardBody className="min-w-0 max-w-full space-y-2 overflow-visible p-3">
         <div className="flex items-start justify-between gap-x-3 gap-y-1">
-          <ResourceInfo resource={resource} />
+          <ResourceInfo resource={resource} hideStatus />
           <Dropdown className="min-w-0" placement="bottom-end">
             <DropdownTrigger>
               <Button
@@ -201,23 +200,12 @@ const ResourceCard = ({
             </DropdownMenu>
           </Dropdown>
         </div>
-        {resource.caseSummaries?.length ? (
-          <div className="flex flex-wrap gap-2">
-            {resource.caseSummaries.map((summary) => (
-              <ResourceCaseBadge key={summary.group} summary={summary} />
-            ))}
-          </div>
-        ) : null}
+        <ResourceStatusChips resource={resource} showCases />
         <ResourceDownload
           resource={resource}
           hideReportButton
           healthUpdateFor={healthUpdateFor}
           onHealthResult={onReported}
-          onEdit={
-            locked
-              ? undefined
-              : (target, focusLinkId) => onEdit(target, focusLinkId)
-          }
         />
         <ReportResourceDialog
           resource={resource}

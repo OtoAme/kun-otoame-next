@@ -11,7 +11,7 @@ import type { LinkReportReason } from '~/types/api/linkHealth'
  * entry. Module 07/08 swap temporary destinations here only.
  *
  * - Link targets vote through module 04's failure report (`link_report`),
- *   the same submission the per-link「报告失效」quick entry writes; the
+ *   the only per-link failure report entry on the game page; the
  *   interim `resource_link_failure` case kind is no longer created here.
  * -「发在了错误的条目下」(D34) and the D40 rows (runtime / request / other)
  *   stay submittable exactly as module 03 opened them.
@@ -193,9 +193,7 @@ export const ISSUE_TRIAGE_PHENOMENA: readonly IssueTriagePhenomenon[] = [
   }
 ]
 
-export const enabledIssueTriagePhenomena = (
-  target?: IssueTriageTargetType
-) =>
+export const enabledIssueTriagePhenomena = (target?: IssueTriageTargetType) =>
   ISSUE_TRIAGE_PHENOMENA.filter(
     (phenomenon) =>
       phenomenon.enabled &&

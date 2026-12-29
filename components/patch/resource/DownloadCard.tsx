@@ -2,24 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Snippet } from '@heroui/snippet'
-import {
-  Button,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalHeader,
-  useDisclosure
-} from '@heroui/react'
+import { Button } from '@heroui/react'
+import { Chip } from '@heroui/chip'
 import { Tooltip } from '@heroui/tooltip'
-import { Flag, Link as LinkIcon } from 'lucide-react'
+import { Copy, Database, Link as LinkIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { LINK_HEALTH_ERRORS } from '~/constants/linkHealth'
-import { SUPPORTED_RESOURCE_LINK_MAP } from '~/constants/resource'
+import { kunCopy } from '~/utils/kunCopy'
 import { kunFetchPost, kunFetchPut } from '~/utils/kunFetch'
 import { KunExternalLink } from '~/components/kun/external-link/ExternalLink'
 import {
   isHealthAtLeast,
-  LINK_HEALTH_LABELS,
   maintenanceSnoozeExpired,
   mergeHealthProjection,
   readLinkHealth,
@@ -27,12 +20,9 @@ import {
 } from './linkHealthDisplay'
 import { requestExpiredHealthReread } from './useResourceLinkHealthUpdates'
 import { LinkHealthDot } from './LinkHealthDot'
-import { LinkReportPanel } from './LinkReportPanel'
 import { LinkHealthActions } from './LinkHealthActions'
 import { NetdiskChip } from './NetdiskChip'
 import { resolveDisplayedDiskKind } from '~/utils/resourceDiskKind'
-import { CaseLoginPrompt } from '~/components/case/CaseLoginPrompt'
-import { formatBackupDate } from './publicMirrorFacts'
 import type {
   PatchResource,
   PatchResourceAccessLink,
@@ -85,8 +75,6 @@ interface Props {
   /** Drops this link's restored credentials after its own deadline. */
   onCredentialsCleared?: (linkId: number) => void
   preview?: boolean
-  /** 补链：打开既有资源编辑并把表单定位到这条链接的地址栏。 */
-  onRelink?: (link: PatchResourceLink) => void
   /** 父级健康更新（两步对话框的报告结果），按版本/轮次有序合并。 */
   healthUpdate?: LinkHealthSummary | null
   /** Bubbles report/check/verify/resolve into the page projection. */
@@ -103,7 +91,6 @@ export const ResourceDownloadCard = ({
   onResourceAuthorized,
   onCredentialsCleared,
   preview = false,
-  onRelink,
   healthUpdate = null,
   onHealthResult
 }: Props) => {
@@ -125,8 +112,6 @@ export const ResourceDownloadCard = ({
     view: LinkHealthSummary
     snapshotId: number
   } | null>(null)
-  const report = useDisclosure()
-  const login = useDisclosure()
   // 目标/版本/读取快照代际：过一次代际的迟到响应不得写回状态
   const mountedRef = useRef(true)
   const generationRef = useRef(0)
@@ -423,16 +408,29 @@ export const ResourceDownloadCard = ({
     diskKind: link.diskKind,
     healthProvider: health?.latestCheck?.provider
   })
-  const healthMeta = health
-    ? [LINK_HEALTH_LABELS[health.health], link.size].filter(Boolean).join(' · ')
-    : link.size
-  const showReport = Boolean(!preview && health && accessedLink)
-  const linkLabel = `链接 #${linkIndex}`
-  const backupDate = formatBackupDate(link.backedUpAt ?? '')
+
+  const copyChip = (label: '提取码' | '解压码', value: string) => (
+    <Tooltip content={`点击复制${label}`}>
+      <Button
+        size="sm"
+        radius="full"
+        color="primary"
+        variant="flat"
+        aria-label={`复制${label} ${value}`}
+        startContent={<Copy className="size-3 shrink-0" aria-hidden />}
+        className={`h-auto min-h-6 justify-start gap-1 whitespace-normal px-2 py-0.5 text-left text-tiny ${wrapLongTextClass}`}
+        onPress={() => kunCopy(value)}
+      >
+        <span className={wrapLongTextClass}>
+          {label} <span className="font-mono">{value}</span>
+        </span>
+      </Button>
+    </Tooltip>
+  )
 
   const credentials =
     credentialsOpen && accessedLink ? (
-      <div className="flex min-w-0 max-w-full flex-col gap-2">
+      <>
         <div className="min-w-0 max-w-full">
           <KunExternalLink
             className={`inline-flex ${wrapLongTextClass} w-fit`}
@@ -445,41 +443,16 @@ export const ResourceDownloadCard = ({
         </div>
 
         {(accessedLink.code || accessedLink.password) && (
-          <div className="flex min-w-0 max-w-full flex-wrap gap-2">
-            {accessedLink.code && (
-              <Snippet
-                tooltipProps={{
-                  content: '点击复制提取码'
-                }}
-                size="sm"
-                symbol="提取码"
-                color="primary"
-                className="min-w-0 max-w-full py-0"
-                classNames={credentialSnippetClassNames}
-              >
-                {accessedLink.code}
-              </Snippet>
-            )}
-
-            {accessedLink.password && (
-              <Snippet
-                tooltipProps={{
-                  content: '点击复制解压码'
-                }}
-                size="sm"
-                symbol="解压码"
-                color="primary"
-                className="min-w-0 max-w-full py-0"
-                classNames={credentialSnippetClassNames}
-              >
-                {accessedLink.password}
-              </Snippet>
-            )}
+          <div className="flex min-w-0 max-w-full flex-wrap gap-1.5">
+            {accessedLink.code && copyChip('提取码', accessedLink.code)}
+            {accessedLink.password && copyChip('解压码', accessedLink.password)}
           </div>
         )}
 
-        {renderHash(accessedLink.hash ?? '')}
-      </div>
+        {/* The BLACK3 hash only matters once there is a file to check, so it
+            appears with the revealed address rather than before access. */}
+        {renderHash(accessedLink.hash || link.hash)}
+      </>
     ) : preview ? (
       <p className="text-sm text-default-500">该链接暂无可预览的地址</p>
     ) : (
@@ -502,8 +475,6 @@ export const ResourceDownloadCard = ({
             {errorMessage}
           </p>
         )}
-
-        {renderHash(link.hash)}
       </>
     )
 
@@ -511,61 +482,40 @@ export const ResourceDownloadCard = ({
     !preview && healthMutationProps
       ? {
           ...healthMutationProps,
-          onRelink: onRelink ? () => onRelink(link) : undefined,
           onChanged: applyLocalHealthResult
         }
       : null
 
   return (
-    <div className="flex min-w-0 max-w-full flex-col gap-2.5">
-      <div className="flex items-center gap-x-2.5 gap-y-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <div className="font-semibold">{linkLabel}</div>
+    <div className="flex min-w-0 max-w-full flex-col gap-2">
+      {/* The check icon sits outside the wrapping chip row so it always lines
+          up with the first line of chips. */}
+      <div className="flex min-w-0 items-start gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+          <Chip
+            size="sm"
+            variant="flat"
+            classNames={{ content: 'tabular-nums text-default-500' }}
+          >
+            <span className="sr-only">链接 </span>#{linkIndex}
+          </Chip>
           <NetdiskChip kind={diskKind} />
-          {healthMeta ? (
-            <div
-              className="flex items-center gap-1.5 text-xs font-normal leading-4 text-default-500"
-              aria-label="链接状态"
+          {link.size ? (
+            <Chip
+              size="sm"
+              variant="flat"
+              startContent={<Database className="size-3" aria-hidden />}
             >
-              {health ? <LinkHealthDot link={health} /> : null}
-              <span>{healthMeta}</span>
-            </div>
+              {link.size}
+            </Chip>
           ) : null}
+          {health ? <LinkHealthDot link={health} /> : null}
         </div>
 
-        <div className="ms-auto flex shrink-0 items-center gap-0.5">
-          {healthActionProps ? (
-            <LinkHealthActions group="maintain" {...healthActionProps} />
-          ) : null}
-          {showReport && (
-            <Tooltip content="报告失效">
-              <Button
-                size="sm"
-                variant="light"
-                isIconOnly
-                aria-label="报告失效"
-                className="shrink-0"
-                onPress={report.onOpen}
-              >
-                <Flag className="size-4" />
-              </Button>
-            </Tooltip>
-          )}
-        </div>
+        {healthActionProps ? (
+          <LinkHealthActions group="maintain" {...healthActionProps} />
+        ) : null}
       </div>
-
-      {link.storage === 'touchgal' && resource.user.role <= 2 ? (
-        <p className="text-xs text-default-500">
-          {backupDate ? (
-            <>
-              备份于{' '}
-              <time dateTime={link.backedUpAt ?? undefined}>{backupDate}</time>
-            </>
-          ) : (
-            '备份时间未记录'
-          )}
-        </p>
-      ) : null}
 
       {credentials}
 
@@ -578,40 +528,6 @@ export const ResourceDownloadCard = ({
       {healthActionProps ? (
         <LinkHealthActions group="decide" {...healthActionProps} />
       ) : null}
-
-      <Modal
-        isOpen={report.isOpen}
-        onClose={report.onClose}
-        scrollBehavior="inside"
-      >
-        <ModalContent>
-          <ModalHeader className="flex flex-col gap-1">
-            报告失效
-            <span className="text-sm font-normal text-default-500">
-              {SUPPORTED_RESOURCE_LINK_MAP[link.storage] ?? link.storage} ·{' '}
-              {link.size}
-            </span>
-          </ModalHeader>
-          <ModalBody className="pb-6">
-            {health && (
-              <LinkReportPanel
-                patchId={resource.patchId}
-                resourceId={resource.id}
-                link={health}
-                onCancel={report.onClose}
-                onLoginRequired={login.onOpen}
-                onReported={applyLocalHealthResult}
-              />
-            )}
-          </ModalBody>
-        </ModalContent>
-      </Modal>
-
-      <CaseLoginPrompt
-        isOpen={login.isOpen}
-        onOpenChange={login.onOpenChange}
-        action="报告失效"
-      />
     </div>
   )
 }

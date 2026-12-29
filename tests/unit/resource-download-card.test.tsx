@@ -17,6 +17,10 @@ const fetchMock = vi.hoisted(() => ({
   kunFetchPut: vi.fn()
 }))
 
+const copyMock = vi.hoisted(() => ({ kunCopy: vi.fn() }))
+
+vi.mock('~/utils/kunCopy', () => copyMock)
+
 vi.mock('~/utils/kunFetch', () => ({
   kunFetchPost: fetchMock.kunFetchPost,
   kunFetchPut: fetchMock.kunFetchPut
@@ -116,6 +120,7 @@ vi.mock('@heroui/react', async () => {
       isDisabled,
       isLoading,
       startContent,
+      className,
       'aria-label': ariaLabel
     }: {
       children?: React.ReactNode
@@ -123,11 +128,13 @@ vi.mock('@heroui/react', async () => {
       isDisabled?: boolean
       isLoading?: boolean
       startContent?: React.ReactNode
+      className?: string
       'aria-label'?: string
     }) => (
       <button
         type="button"
         aria-label={ariaLabel}
+        className={className}
         disabled={isDisabled || isLoading}
         onClick={onPress}
       >
@@ -332,88 +339,54 @@ describe('ResourceDownloadCard access flow', () => {
     vi.mocked(toast.error).mockClear()
   })
 
-  it.each([3, 4])(
-    'hides backup dates and missing placeholders for publisher role %s',
-    async (role) => {
+  // The backup time lives in the resource card's 站方备份 chip, not on links.
+  it.each([
+    ['a community staff backup', 1, 'touchgal', '2026-05-29T02:07:00.000Z'],
+    ['a community staff backup without a time', 2, 'touchgal', null],
+    ['an official staff backup', 3, 'touchgal', '2026-05-29T02:07:00.000Z'],
+    ['an external link', 1, 'user', '2026-05-29T02:07:00.000Z']
+  ] as const)(
+    'never shows a backup time on %s',
+    async (_label, role, storage, backedUpAt) => {
       const { container } = await renderCard({
         resource: { ...resource, user: { ...resource.user, role } },
-        link: {
-          ...previewLink,
-          storage: 'touchgal',
-          backedUpAt: '2026-05-29T02:07:00.000Z'
-        }
+        link: { ...previewLink, storage, backedUpAt }
       })
       expect(container.textContent).not.toContain('备份于')
+      expect(container.textContent).not.toContain('备份时间未记录')
       expect(container.querySelector('time')).toBeNull()
-      await act(async () => root!.unmount())
-      dom!.window.close()
-      const missing = await renderCard({
-        resource: { ...resource, user: { ...resource.user, role } },
-        link: { ...previewLink, storage: 'touchgal', backedUpAt: null },
-        preview: true
-      })
-      expect(missing.container.textContent).not.toContain('备份时间未记录')
     }
   )
 
-  it.each([1, 2])(
-    'keeps community backup dates after handover in admin preview for publisher role %s',
-    async (role) => {
-      const { container } = await renderCard({
-        resource: {
-          ...resource,
-          publisherLeftAt: '2026-11-01T00:00:00.000Z',
-          user: { ...resource.user, role }
-        },
-        link: {
-          ...previewLink,
-          storage: 'touchgal',
-          backedUpAt: '2026-05-29T02:07:00.000Z'
-        },
-        preview: true
-      })
-      expect(container.textContent).toContain(
-        '备份于 2026-05-29 10:07 UTC+08:00'
-      )
+  it('shows the link number as a chip and the BLACK3 hash only after access', async () => {
+    const objectLink: PatchResourceLink = {
+      ...previewLink,
+      storage: 's3',
+      hash: 'b3:abc123'
     }
-  )
+    const hidden = await renderCard({ link: objectLink })
+    expect(hidden.container.textContent).toContain('链接 #1')
+    expect(hidden.container.textContent).toContain('获取下载链接')
+    expect(hidden.container.textContent).not.toContain('BLACK3')
+    expect(hidden.container.textContent).not.toContain('abc123')
 
-  it('shows the original per-link backup time rather than the resource or another link time', async () => {
-    const { container } = await renderCard({
-      resource: { ...resource, backedUpAt: '2026-11-06T00:00:00.000Z' },
-      link: {
-        ...previewLink,
-        storage: 'touchgal',
-        backedUpAt: '2026-05-29T02:07:00.000Z'
-      }
+    await act(async () => root?.unmount())
+    const shown = await renderCard({
+      link: { ...objectLink, obtained: true, revealed: true },
+      restoredLink: {
+        id: objectLink.id,
+        storage: 's3',
+        size: '2 GB',
+        content: 'https://storage.example.com/file.zip',
+        code: '',
+        password: '',
+        hash: 'b3:abc123'
+      },
+      restoredObtainedExpiresAt: '2026-07-11T00:00:00.000Z'
     })
-    expect(container.textContent).toContain('备份于 2026-05-29 10:07 UTC+08:00')
-    expect(container.querySelector('time')?.dateTime).toBe(
-      '2026-05-29T02:07:00.000Z'
-    )
-    expect(container.textContent).not.toContain('2026-11-06')
-    expect(fetchMock.kunFetchPost).not.toHaveBeenCalled()
-  })
-
-  it.each([null, undefined, 'not-a-date'])(
-    'does not invent a backup date when it is %s',
-    async (backedUpAt) => {
-      const { container } = await renderCard({
-        resource: { ...resource, backedUpAt: '2026-11-06T00:00:00.000Z' },
-        link: { ...previewLink, storage: 'touchgal', backedUpAt }
-      })
-      expect(container.textContent).toContain('备份时间未记录')
-      expect(container.querySelector('time')).toBeNull()
-      expect(container.textContent).not.toContain('备份于')
-    }
-  )
-
-  it('does not label an external link as a staff backup', async () => {
-    const { container } = await renderCard({
-      link: { ...previewLink, backedUpAt: '2026-05-29T02:07:00.000Z' }
-    })
-    expect(container.textContent).not.toContain('备份于')
-    expect(container.textContent).not.toContain('备份时间未记录')
+    expect(shown.container.textContent).toContain('BLACK3 校验码')
+    expect(shown.container.textContent).toContain('abc123')
+    expect(shown.container.textContent).not.toContain('b3:abc123')
   })
 
   it('shows authorized preview links without revealing or counting downloads', async () => {
@@ -723,23 +696,31 @@ describe('ResourceDownloadCard access flow', () => {
       expect.arrayContaining(['min-w-0', 'max-w-full'])
     )
 
-    const snippets = [...container.querySelectorAll('[data-snippet]')]
-    expect(snippets).toHaveLength(2)
-    for (const snippet of snippets) {
-      expect(classTokens(snippet.className)).toEqual(
-        expect.arrayContaining(['min-w-0', 'max-w-full'])
+    const copyButtons = [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        'button[aria-label^="复制"]'
       )
-      expect(classTokens(snippet.getAttribute('data-base-class'))).toEqual(
-        expect.arrayContaining(['min-w-0', 'max-w-full'])
-      )
-      expect(classTokens(snippet.getAttribute('data-pre-class'))).toEqual(
+    ]
+    expect(
+      copyButtons.map((button) => button.getAttribute('aria-label'))
+    ).toEqual([
+      `复制提取码 ${restoredLink.code}`,
+      `复制解压码 ${restoredLink.password}`
+    ])
+    for (const button of copyButtons) {
+      expect(classTokens(button.className)).toEqual(
         expect.arrayContaining([
-          '!whitespace-pre-wrap',
+          'min-w-0',
+          'max-w-full',
+          'h-auto',
+          'whitespace-normal',
           'break-all',
           '[overflow-wrap:anywhere]'
         ])
       )
     }
+    await act(async () => copyButtons[0].click())
+    expect(copyMock.kunCopy).toHaveBeenCalledWith(restoredLink.code)
 
     // Every wrapper between the address and the card root must be allowed to
     // shrink, or a long address would push the link block wider than the card.

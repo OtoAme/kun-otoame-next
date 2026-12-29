@@ -955,12 +955,14 @@ describe('case entry buttons', () => {
       expect(container.querySelector('[role="dialog"]')).toBeNull()
     })
 
-    it('points link failures to the per-link 报告失效 entry (D38)', async () => {
+    it('points link failures to the card menu issue entry (D38)', async () => {
       const container = await mount(feedback())
       await openFeedback(container)
       await pickRadio(container, 'resource_link_failure')
 
-      expect(container.textContent).toContain('在那条链接旁点「报告失效」')
+      expect(container.textContent).toContain(
+        '点资源卡片右上角的「⋯」并选「遇到问题」，选中失效的那条链接'
+      )
       expect(container.textContent).toContain('站内资源盘链接由网站管理员处理')
       expect(container.querySelector('textarea')).toBeNull()
       expect(findButton(container, '提交')).toBeUndefined()
@@ -1330,7 +1332,9 @@ describe('two-step phenomenon switch resets the report panel', () => {
     )
     await act(async () => {})
     expect(mocks.kunFetchPost).not.toHaveBeenCalled()
-    expect(mocks.kunFetchGet).toHaveBeenCalledWith('/patch/resource', { patchId: 1 })
+    expect(mocks.kunFetchGet).toHaveBeenCalledWith('/patch/resource', {
+      patchId: 1
+    })
     expect(onReported).toHaveBeenCalledWith(
       expect.objectContaining({
         patchId: 1,

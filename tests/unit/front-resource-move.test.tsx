@@ -41,7 +41,8 @@ vi.mock('~/components/patch/resource/ResourceCreateAction', () => ({
   ResourceCreateAction: () => null
 }))
 vi.mock('~/components/patch/resource/ResourceInfo', () => ({
-  ResourceInfo: () => null
+  ResourceInfo: () => null,
+  ResourceStatusChips: () => null
 }))
 vi.mock('~/components/patch/resource/ResourceDownload', () => ({
   ResourceDownload: () => {
@@ -56,9 +57,6 @@ vi.mock('~/components/patch/resource/ResourceDownload', () => ({
 }))
 vi.mock('~/components/case/ReportResourceButton', () => ({
   ReportResourceDialog: () => null
-}))
-vi.mock('~/components/case/ResourceCaseBadge', () => ({
-  ResourceCaseBadge: () => null
 }))
 vi.mock('~/components/kun/Loading', () => ({ KunLoading: () => null }))
 vi.mock('~/components/kun/Null', () => ({ KunNull: () => null }))

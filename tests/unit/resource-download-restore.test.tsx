@@ -395,6 +395,42 @@ describe('ResourceDownload revealed mirror restore', () => {
     expect(container.textContent).not.toContain('已折叠')
   })
 
+  it('draws a dashed divider only between neighbouring visible links', async () => {
+    const link23 = { ...link21, id: 23, sortOrder: 2 }
+    const link24 = { ...link22, id: 24, sortOrder: 3 }
+    const { container } = await renderResourceDownload(
+      withLinks([
+        { ...link21, ...healthFields, health: 'ok' } as PatchResourceLink,
+        { ...link22, ...healthFields, health: 'broken' } as PatchResourceLink,
+        { ...link23, ...healthFields, health: 'ok' } as PatchResourceLink,
+        { ...link24, ...healthFields, health: 'broken' } as PatchResourceLink
+      ])
+    )
+    await flushEffects()
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label]')!.click()
+    })
+    const divided = () =>
+      [21, 22, 23, 24].filter((id) =>
+        container
+          .querySelector(`[data-testid="download-card-${id}"]`)
+          ?.parentElement?.className.includes('border-dashed')
+      )
+
+    // Folded: the working links 21 and 23 are followed by the fold button,
+    // so only 21 (followed by 23) gets a divider.
+    expect(divided()).toEqual([21])
+
+    await act(async () => {
+      ;[...container.querySelectorAll('button')]
+        .find((button) => button.textContent?.includes('条链接已失效'))!
+        .click()
+    })
+    // Unfolded: the fold button still sits between 23 and the broken links,
+    // and the last broken link 24 ends the list.
+    expect(divided()).toEqual([21, 22])
+  })
+
   it('opens the fold when a broken mirror later becomes revealed', async () => {
     fetchMock.kunFetchPost.mockResolvedValue({
       links: [sensitiveLink22],

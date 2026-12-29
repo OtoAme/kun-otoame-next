@@ -24,7 +24,8 @@ vi.mock('~/store/userStore', () => ({
 }))
 
 vi.mock('~/components/patch/resource/ResourceInfo', () => ({
-  ResourceInfo: () => <div data-testid="resource-info" />
+  ResourceInfo: () => <div data-testid="resource-info" />,
+  ResourceStatusChips: () => null
 }))
 
 vi.mock('~/components/patch/resource/ResourceDownload', () => ({
@@ -33,10 +34,6 @@ vi.mock('~/components/patch/resource/ResourceDownload', () => ({
 
 vi.mock('~/components/case/ReportResourceButton', () => ({
   ReportResourceDialog: () => <div data-testid="report-resource-dialog" />
-}))
-
-vi.mock('~/components/case/ResourceCaseBadge', () => ({
-  ResourceCaseBadge: () => <div data-testid="resource-case-badge" />
 }))
 
 vi.mock('~/components/patch/resource/accessResourceLinksForEdit', () => ({
