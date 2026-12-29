@@ -56,6 +56,13 @@ import { partitionByPublisherRole } from './resourceGrouping'
 
 type ResourceSection = (typeof SUPPORTED_RESOURCE_SECTION)[number]
 
+// On phones the official and community groups drop their card frame and
+// side padding, so resource cards get the width the frame would take.
+const GROUP_CARD_CLASS =
+  'min-w-0 max-w-full overflow-visible max-sm:bg-transparent max-sm:shadow-none'
+const GROUP_HEADER_CLASS = 'max-sm:px-0'
+const GROUP_BODY_CLASS = 'min-w-0 max-w-full gap-3 overflow-visible max-sm:px-0'
+
 interface Props {
   vndbId: string
   /** 当前条目 ID，用于报告问题时携带 expectedPatchId 校验。 */
@@ -367,6 +374,7 @@ export const ResourceTabs = ({
       selectedKey={selectedSection}
       onSelectionChange={(key) => setSelectedSection(key as ResourceSection)}
       className="mb-4 scroll-mt-24"
+      classNames={{ panel: 'max-sm:px-0' }}
     >
       {SUPPORTED_RESOURCE_SECTION.map((section) => {
         const sectionResources = categorizedResources[section]
@@ -393,8 +401,8 @@ export const ResourceTabs = ({
           >
             <div className="space-y-6">
               {official.length > 0 && (
-                <Card className="min-w-0 max-w-full overflow-visible">
-                  <CardHeader>
+                <Card className={GROUP_CARD_CLASS}>
+                  <CardHeader className={GROUP_HEADER_CLASS}>
                     <Link href="/">
                       <User
                         avatarProps={{
@@ -408,15 +416,15 @@ export const ResourceTabs = ({
                       />
                     </Link>
                   </CardHeader>
-                  <CardBody className="min-w-0 max-w-full gap-3 overflow-visible">
+                  <CardBody className={GROUP_BODY_CLASS}>
                     {official.map((res) => renderResourceCard(res))}
                   </CardBody>
                 </Card>
               )}
 
               {community.length > 0 && (
-                <Card className="min-w-0 max-w-full overflow-visible">
-                  <CardHeader>
+                <Card className={GROUP_CARD_CLASS}>
+                  <CardHeader className={GROUP_HEADER_CLASS}>
                     <Link target="_blank" href={kunMoyuMoe.domain.forum}>
                       <User
                         avatarProps={{
@@ -430,7 +438,7 @@ export const ResourceTabs = ({
                       />
                     </Link>
                   </CardHeader>
-                  <CardBody className="min-w-0 max-w-full gap-3 overflow-visible">
+                  <CardBody className={GROUP_BODY_CLASS}>
                     {community.map((res) => renderResourceCard(res))}
                   </CardBody>
                 </Card>
