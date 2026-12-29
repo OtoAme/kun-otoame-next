@@ -56,19 +56,11 @@ import { partitionByPublisherRole } from './resourceGrouping'
 
 type ResourceSection = (typeof SUPPORTED_RESOURCE_SECTION)[number]
 
-// On phones each group is one bordered box: resource cards become full-width
-// rows inside it, separated by their own top border instead of a gap and side
-// borders, so the group frame and the dividers share one line style. The last
-// row rounds its bottom corners so its background stays inside the frame.
-const GROUP_CARD_CLASS =
-  'min-w-0 max-w-full overflow-visible max-sm:border max-sm:border-default-200 max-sm:shadow-none'
-const GROUP_BODY_CLASS =
-  'min-w-0 max-w-full gap-3 overflow-visible max-sm:gap-0 max-sm:p-0'
-const RESOURCE_CARD_CLASS =
-  'min-w-0 max-w-full overflow-visible border border-default-200 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:last:rounded-b-large'
-// Phones draw the highlight inside the row so it stays within the group frame.
-const RESOURCE_CARD_HIGHLIGHT_CLASS =
-  'ring-2 ring-primary ring-offset-2 ring-offset-background max-sm:ring-inset max-sm:ring-offset-0'
+// On phones the official and community groups keep their card frame with
+// tighter side padding, so resource cards keep more of the narrow width.
+const GROUP_CARD_CLASS = 'min-w-0 max-w-full overflow-visible'
+const GROUP_HEADER_CLASS = 'max-sm:px-2'
+const GROUP_BODY_CLASS = 'min-w-0 max-w-full gap-3 overflow-visible max-sm:px-2'
 
 interface Props {
   vndbId: string
@@ -127,8 +119,8 @@ const ResourceCard = ({
       radius="lg"
       className={
         highlighted
-          ? `${RESOURCE_CARD_CLASS} ${RESOURCE_CARD_HIGHLIGHT_CLASS}`
-          : RESOURCE_CARD_CLASS
+          ? 'min-w-0 max-w-full overflow-visible border border-default-200 ring-2 ring-primary ring-offset-2 ring-offset-background'
+          : 'min-w-0 max-w-full overflow-visible border border-default-200'
       }
     >
       <CardBody className="min-w-0 max-w-full space-y-2 overflow-visible p-3">
@@ -413,7 +405,7 @@ export const ResourceTabs = ({
             <div className="space-y-6">
               {official.length > 0 && (
                 <Card className={GROUP_CARD_CLASS}>
-                  <CardHeader>
+                  <CardHeader className={GROUP_HEADER_CLASS}>
                     <Link href="/">
                       <User
                         avatarProps={{
@@ -435,7 +427,7 @@ export const ResourceTabs = ({
 
               {community.length > 0 && (
                 <Card className={GROUP_CARD_CLASS}>
-                  <CardHeader>
+                  <CardHeader className={GROUP_HEADER_CLASS}>
                     <Link target="_blank" href={kunMoyuMoe.domain.forum}>
                       <User
                         avatarProps={{
