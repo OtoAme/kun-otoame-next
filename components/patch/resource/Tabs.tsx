@@ -56,9 +56,11 @@ import { partitionByPublisherRole } from './resourceGrouping'
 
 type ResourceSection = (typeof SUPPORTED_RESOURCE_SECTION)[number]
 
-// On phones the official and community groups keep their card frame with
-// tighter side padding, so resource cards keep more of the narrow width.
-const GROUP_CARD_CLASS = 'min-w-0 max-w-full overflow-visible'
+// On phones the official and community groups sit just inside the outer card
+// edge as rounded boxes with a thin border instead of a shadow, and resource
+// cards sit inside them with tighter side padding.
+const GROUP_CARD_CLASS =
+  'min-w-0 max-w-full overflow-visible max-sm:border max-sm:border-default-200 max-sm:shadow-none'
 const GROUP_HEADER_CLASS = 'max-sm:px-2'
 const GROUP_BODY_CLASS = 'min-w-0 max-w-full gap-3 overflow-visible max-sm:px-2'
 
@@ -374,9 +376,12 @@ export const ResourceTabs = ({
       onSelectionChange={(key) => setSelectedSection(key as ResourceSection)}
       className="mb-4 scroll-mt-24"
       classNames={{
-        base: 'max-sm:w-full',
+        // Phones keep the tab bar and the groups 2px inside the outer card
+        // edge so they share one left edge, with the usual 16px gap between
+        // the bar and the first group.
+        base: 'max-sm:w-full max-sm:px-0.5',
         tabList: 'max-sm:w-full',
-        panel: 'max-sm:px-0'
+        panel: 'max-sm:px-0.5 max-sm:py-0'
       }}
     >
       {SUPPORTED_RESOURCE_SECTION.map((section) => {

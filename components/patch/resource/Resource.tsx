@@ -315,13 +315,17 @@ export const Resources = ({ id, vndbId }: Props) => {
   return (
     <div ref={resourceRegion} tabIndex={-1} className="mt-4 space-y-4">
       {canMove && moveNotice && (
-        <MoveCacheNotice
-          key={moveNotice.resourceId}
-          notice={moveNotice}
-          onClose={() => setMoveNotice(null)}
-        />
+        <div className="max-sm:px-5">
+          <MoveCacheNotice
+            key={moveNotice.resourceId}
+            notice={moveNotice}
+            onClose={() => setMoveNotice(null)}
+          />
+        </div>
       )}
-      <ResourceCreateAction onOpenCreate={onOpenCreate} />
+      <div className="max-sm:px-5">
+        <ResourceCreateAction onOpenCreate={onOpenCreate} />
+      </div>
 
       {loading ? (
         <KunLoading hint="正在获取 OtomeGame 资源数据..." />
