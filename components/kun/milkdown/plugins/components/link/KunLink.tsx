@@ -29,7 +29,10 @@ export const KunLink = ({ href, text }: KunLinkProps) => {
         </div>
         <p style={{ margin: '0' }}>{text}</p>
         {safeHref ? (
-          <KunExternalLink link={safeHref}>{safeHref}</KunExternalLink>
+          // Card links keep the HeroUI link look instead of the prose link style.
+          <KunExternalLink link={safeHref} data-kun-prose-plain-link="">
+            {safeHref}
+          </KunExternalLink>
         ) : (
           <span className="text-danger">链接协议不受支持</span>
         )}

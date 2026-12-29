@@ -76,7 +76,9 @@ export const CommentContent = ({ comment }: Props) => {
         mountReplacement(
           element,
           container,
-          <KunExternalLink link={safeHref}>{text}</KunExternalLink>
+          <KunExternalLink link={safeHref} showAnchorIcon={false}>
+            {text}
+          </KunExternalLink>
         )
       )
     })

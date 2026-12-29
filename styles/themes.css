@@ -131,6 +131,24 @@ html.dark[data-kun-starfield='background'] .kun-starfield-clear > div {
   transform-origin: var(--kun-hero-flower-transform-origin, right bottom);
 }
 
+/*
+ * Prose links: the dotted underline, the hover and focus fill, and the text on
+ * that fill. HSL fragments. :where() gives these defaults zero specificity, so
+ * the theme token files imported above can override them. Dark mode keeps a
+ * bright underline but fills with a deeper shade so the white text stays
+ * readable.
+ */
+:where(html[data-kun-theme]) {
+  --kun-prose-link-fill: var(--heroui-primary);
+  --kun-prose-link-fill-foreground: 0 0% 100%;
+  --kun-prose-link-line: var(--kun-prose-link-fill);
+}
+
+:where(html.dark[data-kun-theme]) {
+  --kun-prose-link-fill: var(--heroui-primary-300);
+  --kun-prose-link-line: var(--heroui-primary-500);
+}
+
 html[data-kun-theme] {
   --heroui-primary-50: var(--kun-brand-50);
   --heroui-primary-100: var(--kun-brand-100);

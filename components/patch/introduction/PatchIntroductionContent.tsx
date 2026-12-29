@@ -74,7 +74,9 @@ export const PatchIntroductionContent = ({ html }: Props) => {
         mountReplacement(
           element,
           container,
-          <KunExternalLink link={safeHref}>{text}</KunExternalLink>
+          <KunExternalLink link={safeHref} showAnchorIcon={false}>
+            {text}
+          </KunExternalLink>
         )
       )
     })

@@ -15,10 +15,62 @@
   white-space: pre-line;
 }
 
-/* Links */
-.kun-prose a {
-  @apply text-primary-500 underline decoration-primary-200 underline-offset-2 font-medium
-         transition-colors duration-200 hover:text-primary-600 hover:decoration-primary-400;
+/*
+ * Links: body-colored bold text over a dotted accent line; hover and keyboard
+ * focus fill the link with the theme's link fill color. Heading anchors, image
+ * links and links marked data-kun-prose-plain-link (the external link card)
+ * keep their own styles. :where() keeps the specificity of `.kun-prose a`.
+ */
+.kun-prose a:where(:not(.kun-anchor, :has(img), [data-kun-prose-plain-link])) {
+  /*
+   * HeroUI Link is inline-flex with its own font size, and dims on hover and
+   * press. Inline lets a long link wrap line by line.
+   */
+  display: inline;
+  font-size: inherit;
+  line-height: inherit;
+  opacity: 1;
+  padding: 0 4px;
+  border-bottom: 2px dotted hsl(var(--kun-prose-link-line));
+  border-radius: 4px 4px 0 0;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition:
+    color 0.3s ease,
+    background-color 0.3s ease,
+    border-color 0.3s ease;
+}
+
+@media (hover: hover) {
+  .kun-prose
+    a:where(:not(.kun-anchor, :has(img), [data-kun-prose-plain-link])):hover {
+    border-bottom-color: transparent;
+    border-radius: 4px;
+    background-color: hsl(var(--kun-prose-link-fill));
+    color: hsl(var(--kun-prose-link-fill-foreground));
+  }
+}
+
+.kun-prose
+  a:where(
+    :not(.kun-anchor, :has(img), [data-kun-prose-plain-link])
+  ):focus-visible {
+  border-bottom-color: transparent;
+  border-radius: 4px;
+  background-color: hsl(var(--kun-prose-link-fill));
+  color: hsl(var(--kun-prose-link-fill-foreground));
+  outline: 2px solid hsl(var(--heroui-focus));
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kun-prose
+    a:where(:not(.kun-anchor, :has(img), [data-kun-prose-plain-link])) {
+    transition: none;
+  }
 }
 
 .kun-prose .anchor {

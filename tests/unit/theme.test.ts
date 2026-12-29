@@ -475,3 +475,70 @@ describe('starfield layer contract', () => {
     expect(sidebar.match(/kun-starfield-clear/g)).toHaveLength(1)
   })
 })
+
+describe('prose link theme color tokens', () => {
+  const readCss = (path: string) =>
+    readFileSync(resolve(process.cwd(), path), 'utf8')
+  const themesCss = readCss('styles/themes.css')
+  const classicCss = readCss('styles/theme-tokens/touchgal.css')
+  const pinkCss = readCss('styles/theme-tokens/otoame.css')
+
+  const block = (css: string, selector: string) => {
+    const start = css.indexOf(`${selector} {`)
+    expect(start, `missing rule ${selector}`).toBeGreaterThanOrEqual(0)
+    return css.slice(start, css.indexOf('\n}', start))
+  }
+  const declaration = (body: string, name: string) =>
+    body.match(new RegExp(`\\n\\s*${name}:\\s*([^;]+);`))?.[1]?.trim()
+
+  const defaults = block(themesCss, ':where(html[data-kun-theme])')
+  const darkDefaults = block(themesCss, ':where(html.dark[data-kun-theme])')
+  const heroBridge = block(themesCss, 'html[data-kun-theme]')
+  const classic = block(classicCss, ":root,\nhtml[data-kun-theme='touchgal']")
+  const classicDark = block(classicCss, "html.dark[data-kun-theme='touchgal']")
+  const pink = block(pinkCss, "html[data-kun-theme='otoame']")
+  const pinkDark = block(pinkCss, "html.dark[data-kun-theme='otoame']")
+
+  // Later entries win, mirroring each combination's cascade for these tokens.
+  const combinations = {
+    'Classic light': [defaults, heroBridge, classic],
+    'Classic dark': [defaults, darkDefaults, heroBridge, classic, classicDark],
+    'Pink light': [defaults, heroBridge, pink],
+    'Pink dark': [defaults, darkDefaults, heroBridge, pink, pinkDark]
+  }
+  const resolveToken = (blocks: string[], name: string): string => {
+    const value = blocks
+      .map((body) => declaration(body, name))
+      .filter((item): item is string => item !== undefined)
+      .at(-1)
+    expect(value, `${name} is undefined`).toBeDefined()
+    const reference = value!.match(/^var\((--[\w-]+)(?:,.*)?\)$/)?.[1]
+    return reference ? resolveToken(blocks, reference) : value!
+  }
+
+  it('keeps the defaults overridable by the theme token files', () => {
+    expect(themesCss).toContain(':where(html[data-kun-theme]) {')
+    expect(themesCss).toContain(':where(html.dark[data-kun-theme]) {')
+    expect(declaration(classic, '--kun-prose-link-fill')).toBeUndefined()
+  })
+
+  it('defines the underline, fill and fill text for both palettes and modes', () => {
+    const resolved = Object.fromEntries(
+      Object.entries(combinations).map(([name, blocks]) => [
+        name,
+        [
+          resolveToken(blocks, '--kun-prose-link-line'),
+          resolveToken(blocks, '--kun-prose-link-fill'),
+          resolveToken(blocks, '--kun-prose-link-fill-foreground')
+        ]
+      ])
+    )
+
+    expect(resolved).toEqual({
+      'Classic light': ['212 100% 47%', '212 100% 47%', '0 0% 100%'],
+      'Classic dark': ['212 92% 58%', '212 100% 38%', '0 0% 100%'],
+      'Pink light': ['332 68% 56%', '332 68% 56%', '0 0% 100%'],
+      'Pink dark': ['332 82% 82%', '332 68% 46%', '0 0% 100%']
+    })
+  })
+})

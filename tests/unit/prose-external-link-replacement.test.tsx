@@ -156,7 +156,7 @@ const cases: Case[] = [
 
 describe('prose external link replacement', () => {
   it.each(cases)(
-    'replaces only off-site %s links and keeps them inline',
+    'replaces only off-site %s links, inline and without the anchor icon',
     async (_name, load) => {
       await render(elementFor(await load(), html))
 
@@ -166,7 +166,7 @@ describe('prose external link replacement', () => {
       const replaced = dom.window.document.querySelector(
         '[data-replaced-link]'
       )!
-      expect(replaced.getAttribute('data-show-anchor-icon')).toBe('true')
+      expect(replaced.getAttribute('data-show-anchor-icon')).toBe('false')
       expect(replaced.parentElement!.tagName).toBe('SPAN')
       expect(replaced.parentElement!.parentElement!.tagName).toBe('P')
     }

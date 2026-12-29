@@ -52,7 +52,9 @@ export const HelpRichContent = ({
           mountReplacement(
             element,
             container,
-            <KunExternalLink link={safeHref}>{text}</KunExternalLink>
+            <KunExternalLink link={safeHref} showAnchorIcon={false}>
+              {text}
+            </KunExternalLink>
           )
         )
       })
