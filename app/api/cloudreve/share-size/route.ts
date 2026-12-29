@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { CLOUDREVE_PAN_DOMAIN } from '~/utils/cloudreveShareSize'
 
+// Cloudreve 3.8.3 share search matches `name LIKE '%<keyword>%'` across the
+// shared folder and all of its subfolders without escaping LIKE wildcards, so
+// the keyword `%` returns every file in the share.
+const SEARCH_ALL_FILES_KEYWORD = encodeURIComponent('%')
+
 export const GET = async (req: NextRequest) => {
   const key = req.nextUrl.searchParams.get('key')
   if (!key || !/^[a-zA-Z0-9_-]+$/.test(key)) {
@@ -31,24 +36,24 @@ export const GET = async (req: NextRequest) => {
       return NextResponse.json({ size: infoData.data.source.size })
     }
 
-    const listRes = await fetch(
-      `https://${CLOUDREVE_PAN_DOMAIN}/api/v3/share/list/${infoData.data?.key ?? key}`,
+    const searchRes = await fetch(
+      `https://${CLOUDREVE_PAN_DOMAIN}/api/v3/share/search/${infoData.data?.key ?? key}/keywords/${SEARCH_ALL_FILES_KEYWORD}`,
       { cache: 'no-store' }
     )
-    if (!listRes.ok) {
+    if (!searchRes.ok) {
       return NextResponse.json(
         { error: '获取文件列表失败' },
-        { status: listRes.status }
+        { status: searchRes.status }
       )
     }
-    const listData = await listRes.json()
+    const searchData = await searchRes.json()
 
     if (
-      listData.code === 0 &&
-      listData.data.objects &&
-      listData.data.objects.length > 0
+      searchData.code === 0 &&
+      searchData.data.objects &&
+      searchData.data.objects.length > 0
     ) {
-      const totalSize = listData.data.objects.reduce(
+      const totalSize = searchData.data.objects.reduce(
         (sum: number, obj: { size: number }) => sum + obj.size,
         0
       )
