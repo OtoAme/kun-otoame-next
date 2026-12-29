@@ -33,19 +33,19 @@ export const PatchHeaderTabs = ({
       }}
       selectedKey={selected}
     >
-      <Tab key="introduction" title="游戏信息" className="p-0 min-w-20">
+      <Tab key="introduction" title="游戏信息" className="p-0">
         <IntroductionTab intro={intro} patchId={Number(id)} uid={uid} />
       </Tab>
 
-      <Tab key="resources" title="资源链接" className="p-0 min-w-20">
+      <Tab key="resources" title="资源链接" className="p-0">
         <ResourceTab id={id} vndbId={vndbId} />
       </Tab>
 
-      <Tab key="comments" title="讨论版" className="p-0 min-w-20">
+      <Tab key="comments" title="讨论版" className="p-0">
         <CommentTab id={id} />
       </Tab>
 
-      <Tab key="rating" title="游戏评价" className="p-0 min-w-20">
+      <Tab key="rating" title="游戏评价" className="p-0">
         <RatingTab id={id} />
       </Tab>
     </Tabs>
