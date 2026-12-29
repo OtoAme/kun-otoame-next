@@ -1,12 +1,16 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
-import { createRoot } from 'react-dom/client'
+import { useEffect, useMemo, useRef } from 'react'
 import DOMPurify from 'isomorphic-dompurify'
 import { useMounted } from '~/hooks/useMounted'
 import { KunExternalLink } from '~/components/kun/external-link/ExternalLink'
-import { sanitizeUserHref } from '~/utils/safeUrl'
+import { isSameOriginHref, sanitizeUserHref } from '~/utils/safeUrl'
 import { cn } from '~/utils/cn'
+import {
+  mountReplacement,
+  unmountReplacements,
+  type ReactReplacement
+} from '~/utils/reactReplacement'
 
 /** Server-rendered markdown HTML, with the comment area's link handling. */
 /**
@@ -22,29 +26,43 @@ export const HelpRichContent = ({
 }) => {
   const ref = useRef<HTMLDivElement>(null)
   const mounted = useMounted()
+  // React rewrites innerHTML whenever this object changes, which would undo the
+  // hydrated links below; keep it stable per content.
+  const content = useMemo(() => ({ __html: DOMPurify.sanitize(html) }), [html])
 
   useEffect(() => {
     if (!ref.current || !mounted) return
+    const replacements: ReactReplacement[] = []
     ref.current
       .querySelectorAll('[data-kun-external-link]')
       .forEach((element) => {
         const text = element.getAttribute('data-text')
         const href = element.getAttribute('data-href')
         const safeHref = href ? sanitizeUserHref(href) : null
-        if (!text || !safeHref) return
-        const root = document.createElement('span')
-        root.className = element.className
-        element.replaceWith(root)
-        createRoot(root).render(
-          <KunExternalLink link={safeHref}>{text}</KunExternalLink>
+        // Site links stay plain anchors and open in place.
+        if (
+          !text ||
+          !safeHref ||
+          isSameOriginHref(safeHref, window.location.origin)
+        )
+          return
+        const container = document.createElement('span')
+        container.className = element.className
+        replacements.push(
+          mountReplacement(
+            element,
+            container,
+            <KunExternalLink link={safeHref}>{text}</KunExternalLink>
+          )
         )
       })
-  }, [html, mounted])
+    return () => unmountReplacements(replacements)
+  }, [content, mounted])
 
   return (
     <div
       ref={ref}
-      dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html) }}
+      dangerouslySetInnerHTML={content}
       className={cn(
         'kun-prose kun-comment-content max-w-none break-words',
         // The renderer already turns each line break into <br>; the shared

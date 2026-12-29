@@ -1,13 +1,17 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@heroui/button'
 import { ChevronDown, ChevronUp } from 'lucide-react'
-import { createRoot } from 'react-dom/client'
 import DOMPurify from 'isomorphic-dompurify'
 import { useMounted } from '~/hooks/useMounted'
 import { KunExternalLink } from '~/components/kun/external-link/ExternalLink'
-import { sanitizeUserHref } from '~/utils/safeUrl'
+import { isSameOriginHref, sanitizeUserHref } from '~/utils/safeUrl'
+import {
+  mountReplacement,
+  unmountReplacements,
+  type ReactReplacement
+} from '~/utils/reactReplacement'
 import type { PatchComment } from '~/types/api/patch'
 
 interface Props {
@@ -23,14 +27,17 @@ export const CommentContent = ({ comment }: Props) => {
   const contentRef = useRef<HTMLDivElement>(null)
   const previousContentRef = useRef(comment.content)
   const isMounted = useMounted()
-  const [sanitizedContent, setSanitizedContent] = useState(() =>
-    DOMPurify.sanitize(comment.content)
-  )
   const [collapsedMaxHeight, setCollapsedMaxHeight] = useState(
     DEFAULT_COLLAPSED_MAX_HEIGHT
   )
   const [isExpanded, setIsExpanded] = useState(false)
   const [isOverflowing, setIsOverflowing] = useState(false)
+  // React rewrites innerHTML whenever this object changes, which would undo the
+  // hydrated links below; keep it stable per content.
+  const content = useMemo(
+    () => ({ __html: DOMPurify.sanitize(comment.content) }),
+    [comment.content]
+  )
 
   useEffect(() => {
     if (previousContentRef.current === comment.content) {
@@ -38,7 +45,6 @@ export const CommentContent = ({ comment }: Props) => {
     }
 
     previousContentRef.current = comment.content
-    setSanitizedContent(DOMPurify.sanitize(comment.content))
     setIsExpanded(false)
   }, [comment.content])
 
@@ -46,6 +52,7 @@ export const CommentContent = ({ comment }: Props) => {
     if (!contentRef.current || !isMounted) {
       return
     }
+    const replacements: ReactReplacement[] = []
 
     const externalLinkElements = contentRef.current.querySelectorAll(
       '[data-kun-external-link]'
@@ -54,16 +61,28 @@ export const CommentContent = ({ comment }: Props) => {
       const text = element.getAttribute('data-text')
       const href = element.getAttribute('data-href')
       const safeHref = href ? sanitizeUserHref(href) : null
-      if (!text || !safeHref) {
+      // Site links stay plain anchors and open in place.
+      if (
+        !text ||
+        !safeHref ||
+        isSameOriginHref(safeHref, window.location.origin)
+      ) {
         return
       }
-      const root = document.createElement('div')
-      root.className = element.className
-      element.replaceWith(root)
-      const linkRoot = createRoot(root)
-      linkRoot.render(<KunExternalLink link={safeHref}>{text}</KunExternalLink>)
+      // An inline wrapper keeps the link inside its paragraph.
+      const container = document.createElement('span')
+      container.className = element.className
+      replacements.push(
+        mountReplacement(
+          element,
+          container,
+          <KunExternalLink link={safeHref}>{text}</KunExternalLink>
+        )
+      )
     })
-  }, [sanitizedContent, isMounted])
+
+    return () => unmountReplacements(replacements)
+  }, [content, isMounted])
 
   useLayoutEffect(() => {
     if (!contentRef.current || !isMounted) {
@@ -103,7 +122,7 @@ export const CommentContent = ({ comment }: Props) => {
       })
       mutationObserver.disconnect()
     }
-  }, [sanitizedContent, isMounted])
+  }, [content, isMounted])
 
   useEffect(() => {
     if (!isOverflowing) {
@@ -114,9 +133,7 @@ export const CommentContent = ({ comment }: Props) => {
   return (
     <div
       ref={contentRef}
-      dangerouslySetInnerHTML={{
-        __html: DOMPurify.sanitize(comment.content)
-      }}
+      dangerouslySetInnerHTML={content}
       className="kun-prose kun-comment-content max-w-none"
     />
   )

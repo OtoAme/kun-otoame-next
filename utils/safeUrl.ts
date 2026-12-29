@@ -57,6 +57,15 @@ export const getHttpUrlHostname = (url: string) => {
   }
 }
 
+/** Whether a link resolves to `origin`, such as site paths and `#` fragments. */
+export const isSameOriginHref = (href: string, origin: string) => {
+  try {
+    return new URL(href, origin).origin === origin
+  } catch {
+    return false
+  }
+}
+
 export const isHostnameExcluded = (
   hostname: string,
   excludedDomains: string[]

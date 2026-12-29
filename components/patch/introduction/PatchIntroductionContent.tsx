@@ -1,8 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
-import ReactDOM from 'react-dom/client'
-import { createRoot } from 'react-dom/client'
+import { useEffect, useMemo, useRef } from 'react'
 import DOMPurify from 'isomorphic-dompurify'
 import dynamic from 'next/dynamic'
 import { useMounted } from '~/hooks/useMounted'
@@ -10,9 +8,15 @@ import { KunLink } from '~/components/kun/milkdown/plugins/components/link/KunLi
 import { KunExternalLink } from '~/components/kun/external-link/ExternalLink'
 import {
   SAFE_MEDIA_PROTOCOLS,
+  isSameOriginHref,
   sanitizeUserHref,
   sanitizeUserUrl
 } from '~/utils/safeUrl'
+import {
+  mountReplacement,
+  unmountReplacements,
+  type ReactReplacement
+} from '~/utils/reactReplacement'
 
 import './_adjust.scss'
 
@@ -38,11 +42,15 @@ interface Props {
 export const PatchIntroductionContent = ({ html }: Props) => {
   const contentRef = useRef<HTMLDivElement>(null)
   const isMounted = useMounted()
+  // React rewrites innerHTML whenever this object changes, which would undo the
+  // hydrated links, cards and players below; keep it stable per content.
+  const content = useMemo(() => ({ __html: DOMPurify.sanitize(html) }), [html])
 
   useEffect(() => {
     if (!contentRef.current || !isMounted) {
       return
     }
+    const replacements: ReactReplacement[] = []
 
     const externalLinkElements = contentRef.current.querySelectorAll(
       '[data-kun-external-link]'
@@ -51,15 +59,23 @@ export const PatchIntroductionContent = ({ html }: Props) => {
       const text = element.getAttribute('data-text')
       const href = element.getAttribute('data-href')
       const safeHref = href ? sanitizeUserHref(href) : null
-      if (!text || !safeHref) {
+      // Site links stay plain anchors and open in place.
+      if (
+        !text ||
+        !safeHref ||
+        isSameOriginHref(safeHref, window.location.origin)
+      ) {
         return
       }
-      const root = document.createElement('div')
-      root.className = element.className
-      element.replaceWith(root)
-      const videoRoot = createRoot(root)
-      videoRoot.render(
-        <KunExternalLink link={safeHref}>{text}</KunExternalLink>
+      // An inline wrapper keeps the link inside its paragraph.
+      const container = document.createElement('span')
+      container.className = element.className
+      replacements.push(
+        mountReplacement(
+          element,
+          container,
+          <KunExternalLink link={safeHref}>{text}</KunExternalLink>
+        )
       )
     })
 
@@ -72,11 +88,11 @@ export const PatchIntroductionContent = ({ html }: Props) => {
       if (!safeSrc) {
         return
       }
-      const root = document.createElement('div')
-      root.className = element.className
-      element.replaceWith(root)
-      const videoRoot = createRoot(root)
-      videoRoot.render(<KunPlyr src={safeSrc} />)
+      const container = document.createElement('div')
+      container.className = element.className
+      replacements.push(
+        mountReplacement(element, container, <KunPlyr src={safeSrc} />)
+      )
     })
 
     const linkElements = contentRef.current.querySelectorAll('[data-kun-link]')
@@ -86,19 +102,24 @@ export const PatchIntroductionContent = ({ html }: Props) => {
       const safeHref = href ? sanitizeUserHref(href) : null
       if (!safeHref || !text) return
 
-      const root = document.createElement('div')
-      root.className = element.className
-      element.replaceWith(root)
-
-      const linkRoot = ReactDOM.createRoot(root)
-      linkRoot.render(<KunLink href={safeHref} text={text} />)
+      const container = document.createElement('div')
+      container.className = element.className
+      replacements.push(
+        mountReplacement(
+          element,
+          container,
+          <KunLink href={safeHref} text={text} />
+        )
+      )
     })
-  }, [isMounted])
+
+    return () => unmountReplacements(replacements)
+  }, [content, isMounted])
 
   return (
     <div
       ref={contentRef}
-      dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html) }}
+      dangerouslySetInnerHTML={content}
       className="kun-prose max-w-none"
     />
   )
