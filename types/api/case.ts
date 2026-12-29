@@ -10,7 +10,8 @@ import type {
   CaseSource,
   CaseStatus,
   CaseTargetType,
-  CaseTab
+  CaseTab,
+  ResourceCaseBadgeGroup
 } from '~/constants/case'
 import type { LinkCaseContext, LinkHealthView } from './linkHealth'
 
@@ -83,13 +84,16 @@ export interface CaseActorSummary extends CaseUserSummary {
 }
 
 /**
- * Public resource badge, one per open public case on the resource. It is
- * deliberately limited to kind, count and owner.
+ * Public resource badge for one badge group, merging every open public case
+ * of that group on the resource. It is deliberately limited to the group, a
+ * count and the handlers.
  */
 export interface PatchCaseSummary {
-  kind: CaseKind
+  group: ResourceCaseBadgeGroup
+  /** Distinct users following any open case of the group. */
   reportCount: number
-  ownerType: Extract<CaseOwnerType, 'publisher' | 'staff'>
+  /** Handlers of the group's open cases, publisher before staff. */
+  ownerTypes: Extract<CaseOwnerType, 'publisher' | 'staff'>[]
 }
 
 export interface CaseMessagePayload {

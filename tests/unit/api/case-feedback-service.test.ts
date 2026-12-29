@@ -112,7 +112,12 @@ import {
   upgradeCase,
   withdrawCase
 } from '~/app/api/case/service'
-import { CASE_GUIDE_LINKS, CASE_QUICK_REPLIES } from '~/constants/case'
+import {
+  CASE_GUIDE_LINKS,
+  CASE_QUICK_REPLIES,
+  RESOURCE_CASE_BADGE_GROUPS,
+  resourceCaseBadgeGroupOf
+} from '~/constants/case'
 import { createCaseSchema } from '~/validations/case'
 
 const now = new Date('2026-09-26T08:00:00.000Z')
@@ -1018,19 +1023,86 @@ describe('case feedback rules (M03-6, M03-7)', () => {
     expect(mocks.tx.ops_case.updateMany).not.toHaveBeenCalled()
   })
 
-  it('returns one public badge per open case kind on a resource', async () => {
+  it('merges open public cases into one badge per group with distinct followers', async () => {
     mocks.tx.ops_case.findMany.mockResolvedValue([
       {
         target_id: 100,
         kind: 'resource_mismatch',
         owner_type: 'publisher',
-        _count: { subscribers: 2 }
+        subscribers: [{ user_id: 1 }, { user_id: 2 }]
+      },
+      {
+        target_id: 100,
+        kind: 'resource_request',
+        owner_type: 'publisher',
+        subscribers: [{ user_id: 4 }]
+      },
+      {
+        // Same user 2 followed both resource problems; counted once.
+        target_id: 100,
+        kind: 'resource_runtime',
+        owner_type: 'staff',
+        subscribers: [{ user_id: 2 }, { user_id: 3 }]
       },
       {
         target_id: 100,
         kind: 'resource_link_failure',
         owner_type: 'staff',
-        _count: { subscribers: 1 }
+        subscribers: []
+      },
+      {
+        target_id: 200,
+        kind: 'resource_other',
+        owner_type: 'publisher',
+        subscribers: [{ user_id: 9 }]
+      }
+    ])
+
+    const badges = await getPublicResourceCaseBadges([100, 200], {
+      db: mocks.tx as never
+    })
+
+    expect(mocks.tx.ops_case.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ public: true }),
+        select: expect.objectContaining({
+          subscribers: { select: { user_id: true } }
+        })
+      })
+    )
+    expect(badges.get(100)).toEqual([
+      {
+        group: 'resource_issue',
+        reportCount: 3,
+        ownerTypes: ['publisher', 'staff']
+      },
+      { group: 'link_failure', reportCount: 0, ownerTypes: ['staff'] },
+      { group: 'resource_request', reportCount: 1, ownerTypes: ['publisher'] }
+    ])
+    expect(badges.get(200)).toEqual([
+      { group: 'resource_issue', reportCount: 1, ownerTypes: ['publisher'] }
+    ])
+  })
+
+  it('skips case kinds outside the badge groups', async () => {
+    mocks.tx.ops_case.findMany.mockResolvedValue([
+      {
+        target_id: 100,
+        kind: 'resource_wrong_patch',
+        owner_type: 'staff',
+        subscribers: [{ user_id: 1 }]
+      },
+      {
+        target_id: 100,
+        kind: 'link_suspect',
+        owner_type: 'publisher',
+        subscribers: [{ user_id: 2 }]
+      },
+      {
+        target_id: 100,
+        kind: 'not_a_kind',
+        owner_type: 'publisher',
+        subscribers: [{ user_id: 3 }]
       }
     ])
 
@@ -1038,10 +1110,26 @@ describe('case feedback rules (M03-6, M03-7)', () => {
       db: mocks.tx as never
     })
 
-    expect(badges.get(100)).toEqual([
-      { kind: 'resource_mismatch', reportCount: 2, ownerType: 'publisher' },
-      { kind: 'resource_link_failure', reportCount: 1, ownerType: 'staff' }
+    expect(badges.has(100)).toBe(false)
+  })
+
+  it('maps case kinds to badge groups in display order', () => {
+    expect(RESOURCE_CASE_BADGE_GROUPS.map((group) => group.key)).toEqual([
+      'resource_issue',
+      'link_failure',
+      'resource_request'
     ])
+    expect(resourceCaseBadgeGroupOf('resource_mismatch')).toBe('resource_issue')
+    expect(resourceCaseBadgeGroupOf('resource_runtime')).toBe('resource_issue')
+    expect(resourceCaseBadgeGroupOf('resource_other')).toBe('resource_issue')
+    expect(resourceCaseBadgeGroupOf('resource_link_failure')).toBe(
+      'link_failure'
+    )
+    expect(resourceCaseBadgeGroupOf('resource_request')).toBe(
+      'resource_request'
+    )
+    expect(resourceCaseBadgeGroupOf('content_violation')).toBeNull()
+    expect(resourceCaseBadgeGroupOf('resource_wrong_patch')).toBeNull()
   })
 
   it('puts a guide link into every guide quick reply (D12)', () => {

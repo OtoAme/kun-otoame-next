@@ -204,7 +204,7 @@ const ResourceCard = ({
         {resource.caseSummaries?.length ? (
           <div className="flex flex-wrap gap-2">
             {resource.caseSummaries.map((summary) => (
-              <ResourceCaseBadge key={summary.kind} summary={summary} />
+              <ResourceCaseBadge key={summary.group} summary={summary} />
             ))}
           </div>
         ) : null}

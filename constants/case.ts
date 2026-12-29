@@ -420,6 +420,43 @@ export const CASE_STATUS_SORT_GROUPS: readonly (readonly CaseStatus[])[] = [
   ['merged']
 ]
 
+/**
+ * Groups of the public case badges on game page resource cards, in display
+ * order. Each open public case counts toward the group of its kind; kinds not
+ * listed here never get a badge.
+ */
+export const RESOURCE_CASE_BADGE_GROUPS = [
+  {
+    key: 'resource_issue',
+    label: '资源问题',
+    kinds: ['resource_mismatch', 'resource_runtime', 'resource_other']
+  },
+  {
+    key: 'link_failure',
+    label: '链接失效',
+    // Historical cases only; new link reports go through link health.
+    kinds: ['resource_link_failure']
+  },
+  {
+    key: 'resource_request',
+    label: '求资源或催更',
+    kinds: ['resource_request']
+  }
+] as const satisfies readonly {
+  key: string
+  label: string
+  kinds: readonly CaseKind[]
+}[]
+export type ResourceCaseBadgeGroup =
+  (typeof RESOURCE_CASE_BADGE_GROUPS)[number]['key']
+
+export const resourceCaseBadgeGroupOf = (
+  kind: CaseKind
+): ResourceCaseBadgeGroup | null =>
+  RESOURCE_CASE_BADGE_GROUPS.find((group) =>
+    (group.kinds as readonly CaseKind[]).includes(kind)
+  )?.key ?? null
+
 export const CASE_KIND_LABELS: Record<CaseKind, string> = {
   resource_mismatch: '资源与描述不符',
   resource_link_failure: '链接失效',

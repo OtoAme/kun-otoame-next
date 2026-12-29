@@ -55,13 +55,16 @@ import {
   CASE_UNRESOLVED_STATUSES,
   CASE_WAITING_HANDLER_STATUSES,
   CASE_RESOLUTION_LABELS,
+  RESOURCE_CASE_BADGE_GROUPS,
   caseTextHasGuideLink,
-  isCaseOpenerScoped
+  isCaseOpenerScoped,
+  resourceCaseBadgeGroupOf
 } from '~/constants/case'
 import type {
   CaseSearchField,
   CaseSortField,
-  CaseSortOrder
+  CaseSortOrder,
+  ResourceCaseBadgeGroup
 } from '~/constants/case'
 import {
   caseImageUrl,
@@ -5887,8 +5890,10 @@ export const remindCase = async (
 }
 
 /**
- * Public resource badges, one per open public case (D17: a resource may carry
- * both a description case and an interim link-failure case).
+ * Public resource badges, one per badge group with open public cases. A group
+ * merges its cases: the count is the distinct users following any of them
+ * (the opener is a follower too), and the handlers are every case's owner.
+ * Kinds outside the badge groups are skipped.
  */
 export const getPublicResourceCaseBadges = async (
   resourceIds: number[],
@@ -5909,18 +5914,45 @@ export const getPublicResourceCaseBadges = async (
       target_id: true,
       kind: true,
       owner_type: true,
-      _count: { select: { subscribers: true } }
+      subscribers: { select: { user_id: true } }
     }
   })
+  type GroupTally = {
+    users: Set<number>
+    owners: Set<PatchCaseSummary['ownerTypes'][number]>
+  }
+  const tallies = new Map<number, Map<ResourceCaseBadgeGroup, GroupTally>>()
   for (const row of rows) {
     if (!isCaseOwnerType(row.owner_type) || !isCaseKind(row.kind)) continue
-    const badges = result.get(row.target_id) ?? []
-    badges.push({
-      kind: row.kind,
-      reportCount: row._count.subscribers,
-      ownerType: row.owner_type
-    })
-    result.set(row.target_id, badges)
+    const group = resourceCaseBadgeGroupOf(row.kind)
+    if (!group) continue
+    const groups =
+      tallies.get(row.target_id) ??
+      new Map<ResourceCaseBadgeGroup, GroupTally>()
+    const tally = groups.get(group) ?? { users: new Set(), owners: new Set() }
+    for (const subscriber of row.subscribers)
+      tally.users.add(subscriber.user_id)
+    tally.owners.add(row.owner_type)
+    groups.set(group, tally)
+    tallies.set(row.target_id, groups)
+  }
+  for (const [resourceId, groups] of tallies) {
+    result.set(
+      resourceId,
+      RESOURCE_CASE_BADGE_GROUPS.flatMap(({ key }) => {
+        const tally = groups.get(key)
+        if (!tally) return []
+        return [
+          {
+            group: key,
+            reportCount: tally.users.size,
+            ownerTypes: CASE_OWNER_TYPES.filter((owner) =>
+              tally.owners.has(owner)
+            )
+          }
+        ]
+      })
+    )
   }
   return result
 }
