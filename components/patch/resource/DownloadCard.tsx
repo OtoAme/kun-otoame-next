@@ -4,8 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Snippet } from '@heroui/snippet'
 import {
   Button,
-  Card,
-  CardBody,
   Modal,
   ModalBody,
   ModalContent,
@@ -434,66 +432,62 @@ export const ResourceDownloadCard = ({
 
   const credentials =
     credentialsOpen && accessedLink ? (
-      <Card
-        shadow="none"
-        radius="lg"
-        className="min-w-0 max-w-full overflow-visible border border-default-200 bg-content1"
-      >
-        <CardBody className="min-w-0 max-w-full gap-2 overflow-visible p-3">
-          <div className="min-w-0 max-w-full">
-            <KunExternalLink
-              className={`inline-flex ${wrapLongTextClass} w-fit`}
-              onPress={handleClickDownload}
-              underline="always"
-              link={accessedLink.content}
-            >
-              <span className={wrapLongTextClass}>{accessedLink.content}</span>
-            </KunExternalLink>
+      <div className="flex min-w-0 max-w-full flex-col gap-2">
+        <div className="min-w-0 max-w-full">
+          <KunExternalLink
+            className={`inline-flex ${wrapLongTextClass} w-fit`}
+            onPress={handleClickDownload}
+            underline="always"
+            link={accessedLink.content}
+          >
+            <span className={wrapLongTextClass}>{accessedLink.content}</span>
+          </KunExternalLink>
+        </div>
+
+        {(accessedLink.code || accessedLink.password) && (
+          <div className="flex min-w-0 max-w-full flex-wrap gap-2">
+            {accessedLink.code && (
+              <Snippet
+                tooltipProps={{
+                  content: '点击复制提取码'
+                }}
+                size="sm"
+                symbol="提取码"
+                color="primary"
+                className="min-w-0 max-w-full py-0"
+                classNames={credentialSnippetClassNames}
+              >
+                {accessedLink.code}
+              </Snippet>
+            )}
+
+            {accessedLink.password && (
+              <Snippet
+                tooltipProps={{
+                  content: '点击复制解压码'
+                }}
+                size="sm"
+                symbol="解压码"
+                color="primary"
+                className="min-w-0 max-w-full py-0"
+                classNames={credentialSnippetClassNames}
+              >
+                {accessedLink.password}
+              </Snippet>
+            )}
           </div>
+        )}
 
-          {(accessedLink.code || accessedLink.password) && (
-            <div className="flex min-w-0 max-w-full flex-wrap gap-2">
-              {accessedLink.code && (
-                <Snippet
-                  tooltipProps={{
-                    content: '点击复制提取码'
-                  }}
-                  size="sm"
-                  symbol="提取码"
-                  color="primary"
-                  className="min-w-0 max-w-full py-0"
-                  classNames={credentialSnippetClassNames}
-                >
-                  {accessedLink.code}
-                </Snippet>
-              )}
-
-              {accessedLink.password && (
-                <Snippet
-                  tooltipProps={{
-                    content: '点击复制解压码'
-                  }}
-                  size="sm"
-                  symbol="解压码"
-                  color="primary"
-                  className="min-w-0 max-w-full py-0"
-                  classNames={credentialSnippetClassNames}
-                >
-                  {accessedLink.password}
-                </Snippet>
-              )}
-            </div>
-          )}
-
-          {renderHash(accessedLink.hash ?? '')}
-        </CardBody>
-      </Card>
+        {renderHash(accessedLink.hash ?? '')}
+      </div>
     ) : preview ? (
       <p className="text-sm text-default-500">该链接暂无可预览的地址</p>
     ) : (
       <>
         <Button
           color="primary"
+          variant="flat"
+          size="sm"
           className="w-fit"
           isLoading={accessing}
           isDisabled={accessing}
@@ -523,109 +517,101 @@ export const ResourceDownloadCard = ({
       : null
 
   return (
-    <Card
-      shadow="none"
-      radius="lg"
-      className="min-w-0 max-w-full overflow-visible border border-default-200 bg-default-50"
-    >
-      <CardBody className="min-w-0 max-w-full gap-2.5 overflow-visible p-3">
-        <div className="flex items-center gap-x-2.5 gap-y-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <div className="font-semibold">{linkLabel}</div>
-            <NetdiskChip kind={diskKind} />
-            {healthMeta ? (
-              <div
-                className="flex items-center gap-1.5 text-xs font-normal leading-4 text-default-500"
-                aria-label="链接状态"
-              >
-                {health ? <LinkHealthDot link={health} /> : null}
-                <span>{healthMeta}</span>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="ms-auto flex shrink-0 items-center gap-0.5">
-            {healthActionProps ? (
-              <LinkHealthActions group="maintain" {...healthActionProps} />
-            ) : null}
-            {showReport && (
-              <Tooltip content="报告失效">
-                <Button
-                  size="sm"
-                  variant="light"
-                  isIconOnly
-                  aria-label="报告失效"
-                  className="shrink-0"
-                  onPress={report.onOpen}
-                >
-                  <Flag className="size-4" />
-                </Button>
-              </Tooltip>
-            )}
-          </div>
+    <div className="flex min-w-0 max-w-full flex-col gap-2.5">
+      <div className="flex items-center gap-x-2.5 gap-y-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <div className="font-semibold">{linkLabel}</div>
+          <NetdiskChip kind={diskKind} />
+          {healthMeta ? (
+            <div
+              className="flex items-center gap-1.5 text-xs font-normal leading-4 text-default-500"
+              aria-label="链接状态"
+            >
+              {health ? <LinkHealthDot link={health} /> : null}
+              <span>{healthMeta}</span>
+            </div>
+          ) : null}
         </div>
 
-        {link.storage === 'touchgal' && resource.user.role <= 2 ? (
-          <p className="text-xs text-default-500">
-            {backupDate ? (
-              <>
-                备份于{' '}
-                <time dateTime={link.backedUpAt ?? undefined}>
-                  {backupDate}
-                </time>
-              </>
-            ) : (
-              '备份时间未记录'
+        <div className="ms-auto flex shrink-0 items-center gap-0.5">
+          {healthActionProps ? (
+            <LinkHealthActions group="maintain" {...healthActionProps} />
+          ) : null}
+          {showReport && (
+            <Tooltip content="报告失效">
+              <Button
+                size="sm"
+                variant="light"
+                isIconOnly
+                aria-label="报告失效"
+                className="shrink-0"
+                onPress={report.onOpen}
+              >
+                <Flag className="size-4" />
+              </Button>
+            </Tooltip>
+          )}
+        </div>
+      </div>
+
+      {link.storage === 'touchgal' && resource.user.role <= 2 ? (
+        <p className="text-xs text-default-500">
+          {backupDate ? (
+            <>
+              备份于{' '}
+              <time dateTime={link.backedUpAt ?? undefined}>{backupDate}</time>
+            </>
+          ) : (
+            '备份时间未记录'
+          )}
+        </p>
+      ) : null}
+
+      {credentials}
+
+      {quota && quota.remaining.daily <= 2 && (
+        <p className="text-sm text-default-500" role="status">
+          您当前是游客，今日还可获取 {quota.remaining.daily} 个游戏资源条目
+        </p>
+      )}
+
+      {healthActionProps ? (
+        <LinkHealthActions group="decide" {...healthActionProps} />
+      ) : null}
+
+      <Modal
+        isOpen={report.isOpen}
+        onClose={report.onClose}
+        scrollBehavior="inside"
+      >
+        <ModalContent>
+          <ModalHeader className="flex flex-col gap-1">
+            报告失效
+            <span className="text-sm font-normal text-default-500">
+              {SUPPORTED_RESOURCE_LINK_MAP[link.storage] ?? link.storage} ·{' '}
+              {link.size}
+            </span>
+          </ModalHeader>
+          <ModalBody className="pb-6">
+            {health && (
+              <LinkReportPanel
+                patchId={resource.patchId}
+                resourceId={resource.id}
+                link={health}
+                onCancel={report.onClose}
+                onLoginRequired={login.onOpen}
+                onReported={applyLocalHealthResult}
+              />
             )}
-          </p>
-        ) : null}
+          </ModalBody>
+        </ModalContent>
+      </Modal>
 
-        {credentials}
-
-        {quota && quota.remaining.daily <= 2 && (
-          <p className="text-sm text-default-500" role="status">
-            您当前是游客，今日还可获取 {quota.remaining.daily} 个游戏资源条目
-          </p>
-        )}
-
-        {healthActionProps ? (
-          <LinkHealthActions group="decide" {...healthActionProps} />
-        ) : null}
-
-        <Modal
-          isOpen={report.isOpen}
-          onClose={report.onClose}
-          scrollBehavior="inside"
-        >
-          <ModalContent>
-            <ModalHeader className="flex flex-col gap-1">
-              报告失效
-              <span className="text-sm font-normal text-default-500">
-                {SUPPORTED_RESOURCE_LINK_MAP[link.storage] ?? link.storage} ·{' '}
-                {link.size}
-              </span>
-            </ModalHeader>
-            <ModalBody className="pb-6">
-              {health && (
-                <LinkReportPanel
-                  patchId={resource.patchId}
-                  resourceId={resource.id}
-                  link={health}
-                  onCancel={report.onClose}
-                  onLoginRequired={login.onOpen}
-                  onReported={applyLocalHealthResult}
-                />
-              )}
-            </ModalBody>
-          </ModalContent>
-        </Modal>
-
-        <CaseLoginPrompt
-          isOpen={login.isOpen}
-          onOpenChange={login.onOpenChange}
-          action="报告失效"
-        />
-      </CardBody>
-    </Card>
+      <CaseLoginPrompt
+        isOpen={login.isOpen}
+        onOpenChange={login.onOpenChange}
+        action="报告失效"
+      />
+    </div>
   )
 }

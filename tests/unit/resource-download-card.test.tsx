@@ -741,12 +741,14 @@ describe('ResourceDownloadCard access flow', () => {
       )
     }
 
-    const cards = [...container.querySelectorAll('div')].filter((el) =>
-      classTokens(el.className).includes('overflow-visible')
-    )
-    expect(cards.length).toBeGreaterThanOrEqual(2)
-    for (const card of cards) {
-      expect(classTokens(card.className)).toEqual(
+    // Every wrapper between the address and the card root must be allowed to
+    // shrink, or a long address would push the link block wider than the card.
+    for (
+      let wrapper = url!.parentElement;
+      wrapper && wrapper !== container;
+      wrapper = wrapper.parentElement
+    ) {
+      expect(classTokens(wrapper.className)).toEqual(
         expect.arrayContaining(['min-w-0', 'max-w-full'])
       )
     }

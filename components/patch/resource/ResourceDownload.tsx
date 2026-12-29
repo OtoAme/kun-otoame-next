@@ -449,7 +449,7 @@ export const ResourceDownload = ({
       </div>
 
       {showLinks[resource.id] && (
-        <div className="grid min-w-0 gap-2.5">
+        <div className="grid min-w-0 gap-3">
           {currentRestoreState?.error && (
             <p role="alert" className="text-sm text-danger">
               {currentRestoreState.error}
@@ -463,7 +463,7 @@ export const ResourceDownload = ({
               <div
                 key={link.id}
                 hidden={collapsed}
-                className={`min-w-0 max-w-full ${broken ? 'order-2' : 'order-1'}`}
+                className={`min-w-0 max-w-full border-t border-default-100 pt-3 ${broken ? 'order-2' : 'order-1'}`}
               >
                 {renderLinkCard(link)}
               </div>
