@@ -15,6 +15,10 @@ import {
 } from '~/constants/galgame'
 import type { PatchSubmissionPublishPreview } from '~/app/api/patch-submission/publishPreview'
 import type { PatchImage, PatchIntroduction } from '~/types/api/patch'
+import {
+  PATCH_TAB_CARD_CLASS,
+  PATCH_TAB_SECTION_CLASS
+} from '~/components/patch/tabCardClasses'
 
 interface Props {
   preview: PatchSubmissionPublishPreview
@@ -124,8 +128,8 @@ export const PatchSubmissionPreviewView = ({
         </Tooltip>
       </div>
 
-      <Card className="p-1 sm:p-8">
-        <CardBody className="space-y-6 p-4">
+      <Card className={PATCH_TAB_CARD_CLASS}>
+        <CardBody className={`${PATCH_TAB_SECTION_CLASS} space-y-6`}>
           <PatchIntroductionContent html={preview.introductionHtml} />
 
           <Gallery

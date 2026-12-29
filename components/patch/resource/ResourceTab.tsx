@@ -1,5 +1,9 @@
 import { Card, CardBody, CardHeader } from '@heroui/card'
 import { Resources } from '~/components/patch/resource/Resource'
+import {
+  PATCH_TAB_CARD_CLASS,
+  PATCH_TAB_SECTION_CLASS
+} from '~/components/patch/tabCardClasses'
 
 interface Props {
   id: number
@@ -8,11 +12,11 @@ interface Props {
 
 export const ResourceTab = ({ id, vndbId }: Props) => {
   return (
-    <Card className="p-1 sm:p-8">
-      <CardHeader className="p-4">
+    <Card className={PATCH_TAB_CARD_CLASS}>
+      <CardHeader className={PATCH_TAB_SECTION_CLASS}>
         <h2 className="text-2xl font-medium">资源链接</h2>
       </CardHeader>
-      <CardBody className="p-4">
+      <CardBody className={PATCH_TAB_SECTION_CLASS}>
         <div className="space-y-2 text-default-600">
           <p>
             请注意, 本站的 OtomeGame 下载资源和补丁均来自互联网或用户上传,
