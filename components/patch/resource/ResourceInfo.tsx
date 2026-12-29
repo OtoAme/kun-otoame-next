@@ -28,7 +28,11 @@ export const ResourceInfo = ({ resource }: Props) => {
             </Chip>
           ) : null}
           {showStaffBackup ? (
-            <Chip size="sm" variant="flat">
+            <Chip
+              size="sm"
+              variant="flat"
+              className="h-auto max-w-full whitespace-normal"
+            >
               站方已备份
               {facts.backupDates[0] ? ` ${facts.backupDates[0]}` : ''}
             </Chip>
