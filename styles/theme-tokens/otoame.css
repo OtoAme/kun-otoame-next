@@ -93,7 +93,8 @@ html[data-kun-theme='otoame'] {
     #d86bc8 100%
   );
   --kun-rating-badge-fg: 0 0% 100%;
-  /* 正文链接: 虚线与悬停底色用 brand-600, 悬停文字沿用默认白色。 */
+  /* 正文链接: 虚线与悬停底色用 brand-600, 文字深一阶用 brand-700, 悬停文字沿用默认白色。 */
+  --kun-prose-link-text: var(--kun-brand-700);
   --kun-prose-link-fill: var(--kun-brand-600);
 
   /* Complete CSS values: use directly as property values. */
@@ -382,7 +383,8 @@ html.dark[data-kun-theme='otoame'] {
     hsl(306 64% 70% / 0.88) 100%
   );
   --kun-rating-badge-fg: 0 0% 0%;
-  /* 正文链接: 恢复深色默认的 brand-300 悬停底色, 覆盖上方浅色的 brand-600。 */
+  /* 正文链接: 恢复深色默认的文字 brand-600 与悬停底色 brand-300, 覆盖上方浅色的取值。 */
+  --kun-prose-link-text: var(--kun-brand-600);
   --kun-prose-link-fill: var(--kun-brand-300);
   --kun-card-border: 1px solid hsl(var(--kun-brand-300) / 0.28);
   --kun-card-glow:

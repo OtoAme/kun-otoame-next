@@ -16,10 +16,11 @@
 }
 
 /*
- * Links: body-colored bold text over a dotted accent line; hover and keyboard
- * focus fill the link with the theme's link fill color. Heading anchors, image
- * links and links marked data-kun-prose-plain-link (the external link card)
- * keep their own styles. :where() keeps the specificity of `.kun-prose a`.
+ * Links: bold accent-colored text over a dotted accent line; hover and
+ * keyboard focus fill the link with the theme's link fill color. Heading
+ * anchors, image links and links marked data-kun-prose-plain-link (the
+ * external link card) keep their own styles. :where() keeps the specificity
+ * of `.kun-prose a`.
  */
 .kun-prose a:where(:not(.kun-anchor, :has(img), [data-kun-prose-plain-link])) {
   /*
@@ -33,7 +34,7 @@
   padding: 0 4px;
   border-bottom: 2px dotted hsl(var(--kun-prose-link-line));
   border-radius: 4px 4px 0 0;
-  color: inherit;
+  color: hsl(var(--kun-prose-link-text));
   font-weight: 700;
   text-decoration: none;
   -webkit-box-decoration-break: clone;

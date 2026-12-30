@@ -522,11 +522,12 @@ describe('prose link theme color tokens', () => {
     expect(declaration(classic, '--kun-prose-link-fill')).toBeUndefined()
   })
 
-  it('defines the underline, fill and fill text for both palettes and modes', () => {
+  it('defines the text, underline, fill and fill text for both palettes and modes', () => {
     const resolved = Object.fromEntries(
       Object.entries(combinations).map(([name, blocks]) => [
         name,
         [
+          resolveToken(blocks, '--kun-prose-link-text'),
           resolveToken(blocks, '--kun-prose-link-line'),
           resolveToken(blocks, '--kun-prose-link-fill'),
           resolveToken(blocks, '--kun-prose-link-fill-foreground')
@@ -535,10 +536,20 @@ describe('prose link theme color tokens', () => {
     )
 
     expect(resolved).toEqual({
-      'Classic light': ['212 100% 47%', '212 100% 47%', '0 0% 100%'],
-      'Classic dark': ['212 92% 58%', '212 100% 38%', '0 0% 100%'],
-      'Pink light': ['332 68% 56%', '332 68% 56%', '0 0% 100%'],
-      'Pink dark': ['332 82% 82%', '332 68% 46%', '0 0% 100%']
+      'Classic light': [
+        '212 100% 38%',
+        '212 100% 47%',
+        '212 100% 47%',
+        '0 0% 100%'
+      ],
+      'Classic dark': [
+        '212 92% 69%',
+        '212 92% 58%',
+        '212 100% 38%',
+        '0 0% 100%'
+      ],
+      'Pink light': ['332 60% 46%', '332 68% 56%', '332 68% 56%', '0 0% 100%'],
+      'Pink dark': ['332 88% 86%', '332 82% 82%', '332 68% 46%', '0 0% 100%']
     })
   })
 })
